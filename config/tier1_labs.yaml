@@ -1,0 +1,89 @@
+# Tier-1 Research Labs & Universities for Team Pedigree Scoring (P in [0, 100])
+s_tier:
+  score: 96
+  patterns:
+    - openai
+    - anthropic
+    - deepmind
+    - google research
+    - google deepmind
+    - research.google
+    - meta ai
+    - meta fair
+    - facebookresearch
+    - deepseek
+    - deepseek-ai
+    - qwen
+    - qwenlm
+    - alibaba-qwen
+    - nvidia
+    - nvlabs
+    - mistralai
+    - xai-org
+    - microsoft research
+    - apple ml
+    - byteDance seed
+    - bytedance-seed
+    - allenai
+    - ai2
+    - sakana ai
+    - sakanaai
+    - world labs
+    - runwayml
+    - black-forest-labs
+    - stability-ai
+
+a_tier:
+  score: 84
+  patterns:
+    - stanford
+    - mit.edu
+    - csail
+    - berkeley
+    - bair
+    - cmu.edu
+    - carnegie mellon
+    - eth zurich
+    - ethz
+    - oxford
+    - cambridge
+    - tsinghua
+    - peking university
+    - shanghai ai lab
+    - openmmlab
+    - internlm
+    - princeton
+    - cornell
+    - university of washington
+    - nyu
+    - ucla
+    - ucsd
+    - epfl
+    - max planck
+    - inria
+    - mila
+    - vector institute
+    - vllm-project
+    - sgl-project
+    - ggml-org
+    - llama.cpp
+    - unslothai
+    - pytorch
+    - jax-ml
+    - flash-attention
+    - tri-dao
+    - karpathy
+
+indie_notable:
+  score: 68
+  patterns:
+    - simonw
+    - comfyanonymous
+    - comfyui
+    - ollama
+    - gradio
+    - threejs
+    - babylonjs
+    - godot
+    - blender
+    - webgpu

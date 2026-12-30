@@ -1,0 +1,14 @@
+# Core Backend & Async HTTP
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+httpx[socks]>=0.27.2
+pydantic>=2.9.0
+pyyaml>=6.0.2
+feedparser>=6.0.11
+beautifulsoup4>=4.12.3
+pillow>=10.4.0
+
+# Optional Desktop Integration (gracefully optional in code)
+pystray>=0.19.5
+winotify>=1.1.0; sys_platform == "win32"
+pywebview>=5.3.0

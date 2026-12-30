@@ -1,0 +1,31 @@
+# AI Pulse Local Configuration Template
+# Copy this file to config/settings.yaml (git-ignored) and fill in optional keys,
+# or set environment variables: GEMINI_API_KEY, OPENAI_API_KEY, GITHUB_TOKEN, X_API_KEY.
+# You can also configure everything directly inside the AI Pulse Settings modal.
+
+# --- Primary LLM Provider ---
+llm_provider: gemini                 # "gemini" | "openai"
+gemini_model: gemini-3-flash-preview # Gemini model ID (e.g. gemini-3-flash-preview, gemini-2.5-flash)
+gemini_base_url: ""                  # Optional custom HTTPS proxy/relay endpoint (blank = official Google API)
+gemini_api_key: ""                   # Optional; reads GEMINI_API_KEY env var if blank (zero-key local fallback works out of the box)
+
+# --- OpenAI-Compatible Provider (DeepSeek / OpenRouter / Ollama / vLLM) ---
+openai_base_url: ""                  # e.g. https://api.deepseek.com/v1 or http://127.0.0.1:11434/v1
+openai_model: ""                     # e.g. deepseek-chat or qwen2.5:7b
+openai_api_key: ""                   # Optional; reads OPENAI_API_KEY env var if blank
+
+# --- Optional Data Source Tokens ---
+github_token: ""                     # Optional GitHub PAT (5,000 req/h + GraphQL starredAt). Reads GITHUB_TOKEN env var if blank.
+
+x_tier: 0                            # 0 = Bluesky Public AppView ($0) | 1 = TwitterAPI.io
+x_api_key: ""                        # Optional TwitterAPI.io key when x_tier == 1. Reads X_API_KEY env var if blank.
+
+# --- Dual-Track Digest Tuning ---
+track_a_ratio: 50                    # Percentage of daily digest allocated to Track A (Algorithmic), 0-100
+daily_limit: 16                      # Total items selected per daily digest (4-40)
+llm_candidate_pool: 120              # Stage-1 wide-net candidate pool sent to Stage-2 LLM (30-200)
+user_focus_topics: ""                # Optional comma-separated focus interests (e.g. "3DGS, WebGPU, AI Agents, CUDA")
+
+# --- Network & Schedule ---
+proxy_url: ""                        # Optional HTTP/SOCKS proxy e.g. http://127.0.0.1:7890 (auto-falls back to OS HTTPS_PROXY/HTTP_PROXY)
+schedule_time: "07:30"               # Daily local schedule time (HH:MM)

@@ -1,0 +1,42 @@
+# Python & Virtual Environment
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Packaging & Release Artifacts
+dist/
+build/
+*.spec
+*.spec.bak
+
+# Local Runtime Data & Secrets (100% Local Privacy)
+.env
+.env.*
+data/
+data/.active_port
+.active_port
+.pipeline.lock
+thumbs/
+config/settings.yaml
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# Frontend / Node
+frontend/node_modules/
+frontend/dist/
+
+# OS, Shortcuts & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+*.lnk
+*.tmp
+*.bak

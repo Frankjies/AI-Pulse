@@ -1,0 +1,118 @@
+# Curated AI Researchers, Labs & Indie Creative Builders (X / Bluesky Watchlist)
+researchers:
+  - handle: karpathy
+    name: Andrej Karpathy
+    weight: 90
+  - handle: ylecun
+    name: Yann LeCun
+    weight: 88
+  - handle: fchollet
+    name: Francois Chollet
+    weight: 88
+  - handle: DrJimFan
+    name: Jim Fan
+    weight: 90
+  - handle: ilyasut
+    name: Ilya Sutskever
+    weight: 92
+  - handle: tri_dao
+    name: Tri Dao
+    weight: 90
+  - handle: hwchung27
+    name: Hyung Won Chung
+    weight: 88
+  - handle: rasbt
+    name: Sebastian Raschka
+    weight: 85
+  - handle: _akhaliq
+    name: AK (HF Papers)
+    weight: 84
+  - handle: hardmaru
+    name: David Ha
+    weight: 88
+  - handle: natolambert
+    name: Nathan Lambert
+    weight: 84
+  - handle: sainingxie
+    name: Saining Xie
+    weight: 88
+  - handle: emollick
+    name: Ethan Mollick
+    weight: 80
+
+builders:
+  - handle: simonw
+    name: Simon Willison
+    weight: 78
+  - handle: levelsio
+    name: Pieter Levels
+    weight: 74
+  - handle: goodside
+    name: Riley Goodside
+    weight: 74
+  - handle: yoheinakajima
+    name: Yohei Nakajima
+    weight: 74
+  - handle: swyx
+    name: Shawn Wang (swyx)
+    weight: 76
+  - handle: mckaywrigley
+    name: Mckay Wrigley
+    weight: 72
+  - handle: linusekenstam
+    name: Linus Ekenstam
+    weight: 70
+  - handle: emilwallner
+    name: Emil Wallner
+    weight: 72
+  - handle: threejs
+    name: Three.js Ecosystem
+    weight: 75
+
+labs:
+  - handle: OpenAI
+    name: OpenAI
+    weight: 98
+  - handle: AnthropicAI
+    name: Anthropic
+    weight: 98
+  - handle: GoogleDeepMind
+    name: Google DeepMind
+    weight: 98
+  - handle: AIatMeta
+    name: Meta AI / FAIR
+    weight: 96
+  - handle: deepseek_ai
+    name: DeepSeek
+    weight: 98
+  - handle: Alibaba_Qwen
+    name: Qwen (Alibaba)
+    weight: 96
+  - handle: huggingface
+    name: Hugging Face
+    weight: 94
+  - handle: MistralAI
+    name: Mistral AI
+    weight: 94
+  - handle: NVIDIAAI
+    name: NVIDIA AI Research
+    weight: 96
+  - handle: stanfordnlp
+    name: Stanford NLP
+    weight: 90
+  - handle: BAIR_Lab
+    name: Berkeley BAIR
+    weight: 90
+  - handle: xai
+    name: xAI
+    weight: 94
+  - handle: allen_ai
+    name: Allen Institute for AI
+    weight: 92
+
+bluesky_queries:
+  - "github.com LLM OR agent OR diffusion"
+  - "arxiv.org transformer OR reasoning OR gaussian"
+  - "huggingface.co space OR model OR paper"
+  - "WebGPU OR threejs OR shader AI"
+  - "Show HN OR indie game AI generated"

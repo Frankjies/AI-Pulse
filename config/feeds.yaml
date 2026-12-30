@@ -1,0 +1,42 @@
+# Curated High-Signal Official AI Lab & Indie Builder RSS/Atom Feeds
+feeds:
+  - name: Hugging Face Blog
+    url: https://huggingface.co/blog/feed.xml
+    track_hint: hybrid
+    pedigree_bonus: 92
+  - name: OpenAI News
+    url: https://openai.com/news/rss.xml
+    track_hint: algorithmic
+    pedigree_bonus: 98
+  - name: Google DeepMind Blog
+    url: https://deepmind.google/blog/rss.xml
+    track_hint: algorithmic
+    pedigree_bonus: 98
+  - name: Simon Willison Weblog
+    url: https://simonwillison.net/atom/everything/
+    track_hint: creative
+    pedigree_bonus: 78
+  - name: Lil'Log (Lilian Weng)
+    url: https://lilianweng.github.io/index.xml
+    track_hint: algorithmic
+    pedigree_bonus: 92
+  - name: Sebastian Raschka Ahead of AI
+    url: https://magazine.sebastianraschka.com/feed
+    track_hint: algorithmic
+    pedigree_bonus: 86
+  - name: Interconnects (Nathan Lambert)
+    url: https://www.interconnects.ai/feed
+    track_hint: algorithmic
+    pedigree_bonus: 84
+  - name: PyTorch Blog
+    url: https://pytorch.org/feed.xml
+    track_hint: algorithmic
+    pedigree_bonus: 90
+  - name: Berkeley BAIR Blog
+    url: https://bair.berkeley.edu/blog/feed.xml
+    track_hint: algorithmic
+    pedigree_bonus: 90
+  - name: NVIDIA Developer AI Blog
+    url: https://developer.nvidia.com/blog/category/generative-ai/feed/
+    track_hint: hybrid
+    pedigree_bonus: 92
