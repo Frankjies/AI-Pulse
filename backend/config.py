@@ -11,7 +11,7 @@ import threading
 from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 import yaml
@@ -113,6 +113,20 @@ def validate_gemini_model_name(value: str) -> str:
     if not GEMINI_MODEL_RE.match(v):
         raise ValueError("gemini_model must match ^[A-Za-z0-9._-]{1,80}$")
     return v
+
+
+def normalize_output_language(value: Any) -> Literal["zh", "en"]:
+    """Normalize output_language to 'zh' or 'en' (defaulting empty/None to 'zh')."""
+    if value is None:
+        return "zh"
+    v = str(value).strip().lower()
+    if not v:
+        return "zh"
+    if v == "zh":
+        return "zh"
+    if v == "en":
+        return "en"
+    raise ValueError("output_language must be 'zh' or 'en'")
 
 
 _BOOTSTRAP_CONFIG_FILES = (
@@ -346,9 +360,15 @@ class AppSettings(BaseModel):
     daily_limit: int = Field(default=16, ge=4, le=40)
     llm_candidate_pool: int = Field(default=120, ge=30, le=200)
     user_focus_topics: str = Field(default="")
+    output_language: Literal["zh", "en"] = Field(default="zh")
 
     proxy_url: str = Field(default="")
     schedule_time: str = Field(default="07:30")
+
+    @field_validator("output_language", mode="before")
+    @classmethod
+    def _check_output_language(cls, v: Any) -> Literal["zh", "en"]:
+        return normalize_output_language(v)
 
     @field_validator("gemini_model")
     @classmethod
@@ -411,6 +431,7 @@ class AppSettings(BaseModel):
             "daily_limit": int(self.daily_limit),
             "llm_candidate_pool": int(self.llm_candidate_pool),
             "user_focus_topics": self.user_focus_topics,
+            "output_language": self.output_language,
             "proxy_url": self.proxy_url,
             "schedule_time": self.schedule_time,
         }

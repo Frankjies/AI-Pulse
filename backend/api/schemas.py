@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from typing import Any, Literal
+
 from pydantic import BaseModel, Field, field_validator
 
-from backend.config import validate_gemini_model_name, validate_llm_base_url
+from backend.config import normalize_output_language, validate_gemini_model_name, validate_llm_base_url
 
 
 class SyncRequest(BaseModel):
@@ -39,8 +41,16 @@ class SettingsUpdate(BaseModel):
     daily_limit: int | None = Field(default=None, ge=4, le=40)
     llm_candidate_pool: int | None = Field(default=None, ge=30, le=200)
     user_focus_topics: str | None = None
+    output_language: Literal["zh", "en"] | None = None
     proxy_url: str | None = None
     schedule_time: str | None = None
+
+    @field_validator("output_language", mode="before")
+    @classmethod
+    def _check_output_language(cls, v: Any) -> Literal["zh", "en"] | None:
+        if v is None:
+            return None
+        return normalize_output_language(v)
 
     @field_validator("gemini_model")
     @classmethod

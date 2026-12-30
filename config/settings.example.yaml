@@ -25,6 +25,7 @@ track_a_ratio: 50                    # Percentage of daily digest allocated to T
 daily_limit: 16                      # Total items selected per daily digest (4-40)
 llm_candidate_pool: 120              # Stage-1 wide-net candidate pool sent to Stage-2 LLM (30-200)
 user_focus_topics: ""                # Optional comma-separated focus interests (e.g. "3DGS, WebGPU, AI Agents, CUDA")
+output_language: "zh"                # "zh" or "en" — language for daily digests, weekly briefings & fallbacks
 
 # --- Network & Schedule ---
 proxy_url: ""                        # Optional HTTP/SOCKS proxy e.g. http://127.0.0.1:7890 (auto-falls back to OS HTTPS_PROXY/HTTP_PROXY)

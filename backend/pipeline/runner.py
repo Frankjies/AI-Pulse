@@ -138,7 +138,15 @@ class SyncProgressTracker:
         }
 
     @staticmethod
-    def _default_stages(llm_label: str = "Gemini 2.5 Flash") -> list[dict[str, Any]]:
+    def _default_stages(llm_label: str = "Gemini 2.5 Flash", output_language: str = "zh") -> list[dict[str, Any]]:
+        if (output_language or "zh").strip().lower() == "en":
+            return [
+                {"key": "github", "name": "GitHub Breakouts & Trending", "status": "pending", "count": 0, "duration_ms": 0, "error": None},
+                {"key": "hf_arxiv", "name": "arXiv + HF Daily Papers & Spaces", "status": "pending", "count": 0, "duration_ms": 0, "error": None},
+                {"key": "community", "name": "Hacker News + Tier-1 Lab RSS", "status": "pending", "count": 0, "duration_ms": 0, "error": None},
+                {"key": "x", "name": "X / Bluesky Signal Stream", "status": "pending", "count": 0, "duration_ms": 0, "error": None},
+                {"key": "fuse_score", "name": f"Cross-Source Merge & {llm_label} Synthesis", "status": "pending", "count": 0, "duration_ms": 0, "error": None},
+            ]
         return [
             {"key": "github", "name": "GitHub 飙升与 Trending", "status": "pending", "count": 0, "duration_ms": 0, "error": None},
             {"key": "hf_arxiv", "name": "arXiv + HF Daily Papers & Spaces", "status": "pending", "count": 0, "duration_ms": 0, "error": None},
@@ -158,14 +166,19 @@ class SyncProgressTracker:
         with self._lock:
             return bool(self._state["running"])
 
-    def start(self, run_id: str, llm_label: str) -> None:
+    def start(self, run_id: str, llm_label: str, output_language: str = "zh") -> None:
+        is_en = (output_language or "zh").strip().lower() == "en"
         with self._lock:
             self._state["running"] = True
             self._state["run_id"] = run_id
             self._state["stage"] = "ingesting"
-            self._state["stage_label"] = "正在并发采集多源 AI 信号..."
+            self._state["stage_label"] = (
+                "Fetching live AI signals across sources..."
+                if is_en
+                else "正在并发采集多源 AI 信号..."
+            )
             self._state["progress"] = 8
-            self._state["stages"] = self._default_stages(llm_label)
+            self._state["stages"] = self._default_stages(llm_label, output_language=output_language)
             self._state["error"] = None
 
     def update_stage(
@@ -197,16 +210,17 @@ class SyncProgressTracker:
             if progress is not None:
                 self._state["progress"] = max(0, min(100, int(progress)))
 
-    def finish(self, error: str | None = None) -> None:
+    def finish(self, error: str | None = None, output_language: str = "zh") -> None:
+        is_en = (output_language or "zh").strip().lower() == "en"
         with self._lock:
             self._state["running"] = False
             if error:
                 self._state["stage"] = "error"
-                self._state["stage_label"] = "同步失败"
+                self._state["stage_label"] = "Sync failed" if is_en else "同步失败"
                 self._state["error"] = error
             else:
                 self._state["stage"] = "done"
-                self._state["stage_label"] = "同步完成"
+                self._state["stage_label"] = "Sync complete" if is_en else "同步完成"
                 self._state["progress"] = 100
                 self._state["last_completed_at"] = local_now_iso()
                 self._state["error"] = None
@@ -534,6 +548,9 @@ async def run_daily_pipeline(
             "run_id": sync_tracker.snapshot().get("run_id") or run_id,
         }
 
+    output_lang = getattr(settings, "output_language", "zh") or "zh"
+    is_en = output_lang == "en"
+
     if settings.is_llm_configured():
         llm_label = (
             settings.gemini_model
@@ -541,8 +558,8 @@ async def run_daily_pipeline(
             else (settings.openai_model or "OpenAI-Compat")
         )
     else:
-        llm_label = "本地智能精评"
-    sync_tracker.start(run_id, llm_label)
+        llm_label = "Local Heuristic Evaluator" if is_en else "本地智能精评"
+    sync_tracker.start(run_id, llm_label, output_language=output_lang)
 
     try:
         # Step 1: Parallel fault-isolated ingestion adapters
@@ -560,7 +577,15 @@ async def run_daily_pipeline(
                 items = await adapter.fetch()
                 dur_ms = int((time.perf_counter() - t0) * 1000)
                 status = "ok" if items else "degraded"
-                err = None if items else "未抓取到条目（可能网络受限或数据源暂无更新）"
+                err = (
+                    None
+                    if items
+                    else (
+                        "No items fetched (network limited or no recent updates)"
+                        if is_en
+                        else "未抓取到条目（可能网络受限或数据源暂无更新）"
+                    )
+                )
                 repo.record_source_run(
                     run_id=run_id,
                     stage=adapter.adapter_key,
@@ -607,7 +632,11 @@ async def run_daily_pipeline(
             "fuse_score",
             "running",
             stage="fusing",
-            stage_label=f"正在归并 {len(all_raw)} 条原始信号并执行双轨评分...",
+            stage_label=(
+                f"Merging {len(all_raw)} raw signals and running dual-track scoring..."
+                if is_en
+                else f"正在归并 {len(all_raw)} 条原始信号并执行双轨评分..."
+            ),
             progress=55,
         )
 
@@ -654,7 +683,11 @@ async def run_daily_pipeline(
             "fuse_score",
             "running",
             stage="scoring",
-            stage_label=f"正在使用 {llm_label} 精评 {len(candidates)} 条高潜候选...",
+            stage_label=(
+                f"Evaluating {len(candidates)} high-potential candidates with {llm_label}..."
+                if is_en
+                else f"正在使用 {llm_label} 精评 {len(candidates)} 条高潜候选..."
+            ),
             progress=72,
         )
 
@@ -669,22 +702,27 @@ async def run_daily_pipeline(
         )
         selected_ids = {e.canonical_id for e in selected}
 
-        # Step 5.5: Guarantee crisp Chinese titles & summaries even in zero-key fallback mode
-        sync_tracker.update_stage(
-            "fuse_score",
-            "running",
-            stage="translating",
-            stage_label=f"正在润色 {len(selected)} 条精选项目中文标题与简介...",
-            progress=90,
-        )
-        await ensure_chinese_translations(selected, settings=settings)
+        # Step 5.5: Guarantee crisp Chinese titles & summaries ONLY when output_language == "zh"
+        if output_lang == "zh":
+            sync_tracker.update_stage(
+                "fuse_score",
+                "running",
+                stage="translating",
+                stage_label=f"正在润色 {len(selected)} 条精选项目中文标题与简介...",
+                progress=90,
+            )
+            await ensure_chinese_translations(selected, settings=settings)
 
         # Step 5.6: Hydrate real cover thumbnails for all final winning items (~2s)
         sync_tracker.update_stage(
             "fuse_score",
             "running",
             stage="thumbnails",
-            stage_label=f"正在为 {len(selected)} 条精选项目抓取高清封面图...",
+            stage_label=(
+                f"Hydrating cover thumbnails for {len(selected)} curated items..."
+                if is_en
+                else f"正在为 {len(selected)} 条精选项目抓取高清封面图..."
+            ),
             progress=94,
         )
         await hydrate_selected_thumbnails(selected, settings=settings)
@@ -715,7 +753,15 @@ async def run_daily_pipeline(
             prompt_tokens=s2_metrics.prompt_tokens,
             completion_tokens=s2_metrics.completion_tokens,
             est_cost_cny=s2_metrics.est_cost_cny,
-            error_message=None if selected else "未产出精选条目，请检查网络或代理设置",
+            error_message=(
+                None
+                if selected
+                else (
+                    "No curated items produced; check network or proxy settings"
+                    if is_en
+                    else "未产出精选条目，请检查网络或代理设置"
+                )
+            ),
         )
         sync_tracker.update_stage(
             "fuse_score",
@@ -724,7 +770,7 @@ async def run_daily_pipeline(
             duration_ms=fuse_ms,
             progress=100,
         )
-        sync_tracker.finish()
+        sync_tracker.finish(output_language=output_lang)
 
         # Non-fatal Monday weekly auto-refresh (or first-time bootstrap when weekly_digests has 0 rows)
         if selected:
@@ -769,7 +815,7 @@ async def run_daily_pipeline(
     except Exception as exc:
         safe_err = redact_secrets(str(exc))[:300]
         logger.error("Daily pipeline crashed: %s", safe_err)
-        sync_tracker.finish(error=safe_err)
+        sync_tracker.finish(error=safe_err, output_language=output_lang)
         repo.record_source_run(
             run_id=run_id,
             stage="fuse_score",

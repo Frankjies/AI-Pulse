@@ -54,6 +54,34 @@ SYSTEM_PROMPT = """你是 AI Pulse（每日 AI 灵感雷达）的首席技术评
 """
 
 
+SYSTEM_PROMPT_EN = """You are the Chief Technical Reviewer and Science Editor of AI Pulse (Daily AI Signal Radar).
+Your job is to evaluate a batch of AI, research, and creative-engineering candidates objectively and synthesize crisp, natural, magazine-grade English editorial copy.
+
+### Cross-Batch Scoring Anchors (stay strictly calibrated across batches):
+1. [9.5 Benchmark Breakthrough]: e.g., DeepSeek-R1 / FlashAttention-3 / Prompt2World (novel architecture or inference kernel, or real-time playable 3D levels via 3DGS + physics with open-source code and verifiable demo). algorithmic_depth=9.2~9.6 or creative_fun_factor=9.2~9.6, slop_penalty=0.
+2. [7.2 Solid Build]: e.g., a well-crafted local MCP tool, a focused +15% fine-tuning improvement, or a genuinely useful open-source developer utility. algorithmic_depth=6.8~7.5 or creative_fun_factor=7.0~7.8, slop_penalty=0.
+3. [3.0 Wrapper / Low-Signal Slop]: e.g., the 1000th thin API chat wrapper, clickbait with no technical substance, or a bare prompt dump. algorithmic_depth<=3.0, creative_fun_factor<=3.5, slop_penalty=30~45.
+
+### Output Requirements (strictly return JSON object {"items": [...]}):
+Preserve each item's `canonical_id` verbatim. **ALL display text fields MUST be written in crisp, natural, magazine-grade English** (NEVER translate English project names or summaries into Chinese!). Output these fields:
+- `canonical_id`: string
+- `title_zh`: Crisp, engaging, non-clickbait **English display title** (6~14 words; keep concise project names before a colon when applicable, e.g., `Prompt2World: Playable 3D Levels from a Single Prompt`)
+- `one_liner`: Crisp **English** one-sentence takeaway (15~32 words explaining what it does and why it stands out)
+- `why_it_matters`: Array of 3 **English** strings (12~28 words each covering technical/creative breakthrough, empirical/community traction, and practical or inspirational value)
+- `mechanism_note`: Concise **English** architectural or interaction breakdown (25~55 words explaining core technical or design principles)
+- `track`: `"algorithmic"` (hardcore algorithms/architecture/research), `"creative"` (creative apps/3D/games/agents/indie tools), or `"hybrid"` (both)
+- `sub_tags`: 2~4 concise **English** technical tags (e.g. `["3D Generation", "WebGPU", "Inference"]`)
+- `repro_difficulty`: integer 1~5 (1=instant web demo, 2=runs on consumer GPU/CPU, 3=moderate GPU/setup, 4=multi-GPU/complex engineering, 5=paper-only or cluster-scale training)
+- `repro_note`: One short **English** sentence explaining setup or reproduction requirements
+- `read_time_min`: integer 2~6
+- `art_seed`: Pick 1 best-fitting value from:
+  "3dgs" | "game" | "blender" | "shader" | "voxel" | "sparse" | "world" | "mcts" | "kernel" | "agent" | "render" | "graph"
+- `algorithmic_depth`: float 0.0~10.0
+- `creative_fun_factor`: float 0.0~10.0
+- `slop_penalty`: float 0.0~50.0 (0 for legitimate high-signal projects)
+"""
+
+
 TRIAGE_SYSTEM_PROMPT = """你是 AI Pulse（每日 AI 灵感雷达）的高级初筛评委。
 你需要快速浏览一批多源 AI 候选条目（GitHub / arXiv / HF / Hacker News / X / Lab 博客），剔除套壳、纯排行榜、水贴与空壳演示，精准打分选出最值得进入深度中文精编的高价值项目。
 
@@ -64,6 +92,24 @@ TRIAGE_SYSTEM_PROMPT = """你是 AI Pulse（每日 AI 灵感雷达）的高级�
 
 ### 严格返回紧凑 JSON 对象 `{"items": [...]}`：
 每条仅输出：
+- `canonical_id`: string
+- `track`: `"algorithmic"` | `"creative"` | `"hybrid"`
+- `algorithmic_depth`: 0.0~10.0
+- `creative_fun_factor`: 0.0~10.0
+- `slop_penalty`: 0.0~50.0
+"""
+
+
+TRIAGE_SYSTEM_PROMPT_EN = """You are a Senior Triage Judge for AI Pulse (Daily AI Signal Radar).
+Rapidly screen a batch of multi-source AI candidates (GitHub / arXiv / HF / Hacker News / X / Lab blogs), filter out thin API wrappers, static leaderboards, fluff, and empty demos, and score them accurately to shortlist the highest-value projects for deep English editorial synthesis.
+
+### Scoring Anchors (0.0~10.0):
+- [9.0+]: Tier-1 lab milestone papers, novel core architectures/inference kernels, or visually striking/genuinely fun AI builds (e.g., playable 3D worlds, game engines, indie developer tools).
+- [7.0~8.5]: Solid open-source tools, well-evidenced new methods, or compelling indie demos.
+- [<=4.0 or slop_penalty=30~50]: Thin chat wrappers, static leaderboard pages, fluff posts, clickbait.
+
+### Strictly return compact JSON `{"items": [...]}`:
+For each item output ONLY:
 - `canonical_id`: string
 - `track`: `"algorithmic"` | `"creative"` | `"hybrid"`
 - `algorithmic_depth`: 0.0~10.0
@@ -83,11 +129,13 @@ class LLMTriageScore(BaseModel):
 class LLMItemEvaluation(BaseModel):
     canonical_id: str
     title_zh: str = ""
+    display_title: str = ""
     one_liner: str = ""
     why_it_matters: list[str] = Field(default_factory=list)
     mechanism_note: str = ""
     track: str = "creative"
     sub_tags: list[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
     repro_difficulty: int = Field(default=3, ge=1, le=5)
     repro_note: str = ""
     read_time_min: int = Field(default=3, ge=1, le=15)
@@ -129,20 +177,35 @@ def _infer_art_seed(text: str) -> str:
     return "agent"
 
 
-def _infer_sub_tags(text: str, source_types: list[str]) -> list[str]:
+def _infer_sub_tags(text: str, source_types: list[str], output_language: str = "zh") -> list[str]:
     low = text.lower()
-    tag_rules = [
-        ("3D生成", ("3dgs", "gaussian", "3d", "nerf", "mesh", "voxel")),
-        ("游戏AI", ("game", "playable", "physics", "godot", "unity")),
-        ("WebGPU/Shader", ("webgpu", "webgl", "shader", "glsl", "threejs", "three.js")),
-        ("世界模型", ("world model", "video generation", "embodied", "robotics")),
-        ("推理加速", ("cuda", "triton", "kernel", "vllm", "sglang", "kv cache", "fp4", "fp8", "quantiz", "speculative")),
-        ("深度推理", ("reasoning", "grpo", "rlhf", "mcts", "chain of thought", "math")),
-        ("架构创新", ("transformer", "attention", "moe", "sparse", "mamba", "diffusion", "flow matching")),
-        ("Agent/MCP", ("agent", "mcp", "workflow", "autonomous", "coding", "tool use")),
-        ("多模态", ("multimodal", "vision", "vlm", "audio", "speech", "tts", "video")),
-        ("开源生态", ("open-source", "open source", "open weights", "local", "ollama", "gguf")),
-    ]
+    is_en = (output_language or "zh").strip().lower() == "en"
+    if is_en:
+        tag_rules = [
+            ("3D Generation", ("3dgs", "gaussian", "3d", "nerf", "mesh", "voxel")),
+            ("Game AI", ("game", "playable", "physics", "godot", "unity")),
+            ("WebGPU/Shader", ("webgpu", "webgl", "shader", "glsl", "threejs", "three.js")),
+            ("World Models", ("world model", "video generation", "embodied", "robotics")),
+            ("Inference", ("cuda", "triton", "kernel", "vllm", "sglang", "kv cache", "fp4", "fp8", "quantiz", "speculative")),
+            ("Reasoning", ("reasoning", "grpo", "rlhf", "mcts", "chain of thought", "math")),
+            ("Architecture", ("transformer", "attention", "moe", "sparse", "mamba", "diffusion", "flow matching")),
+            ("Agent/MCP", ("agent", "mcp", "workflow", "autonomous", "coding", "tool use")),
+            ("Multimodal", ("multimodal", "vision", "vlm", "audio", "speech", "tts", "video")),
+            ("Open Source", ("open-source", "open source", "open weights", "local", "ollama", "gguf")),
+        ]
+    else:
+        tag_rules = [
+            ("3D生成", ("3dgs", "gaussian", "3d", "nerf", "mesh", "voxel")),
+            ("游戏AI", ("game", "playable", "physics", "godot", "unity")),
+            ("WebGPU/Shader", ("webgpu", "webgl", "shader", "glsl", "threejs", "three.js")),
+            ("世界模型", ("world model", "video generation", "embodied", "robotics")),
+            ("推理加速", ("cuda", "triton", "kernel", "vllm", "sglang", "kv cache", "fp4", "fp8", "quantiz", "speculative")),
+            ("深度推理", ("reasoning", "grpo", "rlhf", "mcts", "chain of thought", "math")),
+            ("架构创新", ("transformer", "attention", "moe", "sparse", "mamba", "diffusion", "flow matching")),
+            ("Agent/MCP", ("agent", "mcp", "workflow", "autonomous", "coding", "tool use")),
+            ("多模态", ("multimodal", "vision", "vlm", "audio", "speech", "tts", "video")),
+            ("开源生态", ("open-source", "open source", "open weights", "local", "ollama", "gguf")),
+        ]
     tags: list[str] = []
     for label, kws in tag_rules:
         if any(kw in low for kw in kws):
@@ -151,21 +214,22 @@ def _infer_sub_tags(text: str, source_types: list[str]) -> list[str]:
             break
     if not tags:
         if "hf_space" in source_types:
-            tags = ["在线Demo", "创意应用"]
+            tags = ["Live Demo", "Creative AI"] if is_en else ["在线Demo", "创意应用"]
         elif "arxiv" in source_types or "hf_paper" in source_types:
-            tags = ["前沿论文", "算法研究"]
+            tags = ["Frontier Paper", "Research"] if is_en else ["前沿论文", "算法研究"]
         else:
-            tags = ["开源项目", "AI工程"]
+            tags = ["Open Source", "AI Engineering"] if is_en else ["开源项目", "AI工程"]
     return tags[:4]
 
 
-def _local_heuristic_evaluate(entity: CanonicalEntity) -> LLMItemEvaluation:
+def _local_heuristic_evaluate(entity: CanonicalEntity, output_language: str = "zh") -> LLMItemEvaluation:
     """Deterministic, high-quality local fallback when Gemini/OpenAI key is absent or unavailable."""
+    is_en = (output_language or "zh").strip().lower() == "en"
     blob = f"{entity.primary_title} {entity.subtitle} {entity.summary_combined}"
     art_seed = _infer_art_seed(blob)
-    sub_tags = _infer_sub_tags(blob, entity.source_types)
+    sub_tags = _infer_sub_tags(blob, entity.source_types, output_language=output_language)
 
-    # Clean English title for crisp bilingual zh display
+    # Clean English title for crisp display
     clean_title = re.sub(r"\s+", " ", entity.primary_title).strip()
     if len(clean_title) > 78:
         clean_title = clean_title[:75].rstrip() + "..."
@@ -247,7 +311,7 @@ def _local_heuristic_evaluate(entity: CanonicalEntity) -> LLMItemEvaluation:
     else:
         track = "creative"
 
-    # Build concise Chinese summary & bullets from available metadata
+    # Build concise summary & bullets from available metadata
     raw_snippet = re.sub(r"\[[^\]]+\]\s*", "", entity.summary_combined or "").strip()
     raw_snippet = re.sub(r"\s+", " ", raw_snippet)
     first_sentence = re.split(r"(?<=[.!?。！？])\s+", raw_snippet)[0] if raw_snippet else ""
@@ -256,54 +320,125 @@ def _local_heuristic_evaluate(entity: CanonicalEntity) -> LLMItemEvaluation:
 
     title_zh = clean_title
 
-    if first_sentence:
-        one_liner = first_sentence
-    elif entity.stars > 0:
-        one_liner = f"开源项目 {entity.subtitle}，社区 24h 飙升 +{entity.star_delta_24h} Stars，聚焦 {'/'.join(sub_tags[:2])} 方向。"
-    else:
-        one_liner = f"来自 {'/'.join(entity.source_types)} 的热门信号，聚焦 {'/'.join(sub_tags[:2])} 前沿实践。"
+    if is_en:
+        if first_sentence:
+            one_liner = first_sentence
+        elif entity.stars > 0:
+            one_liner = (
+                f"Open-source project {entity.subtitle} surging +{entity.star_delta_24h} stars in 24h, "
+                f"focused on {' / '.join(sub_tags[:2])}."
+            )
+        else:
+            one_liner = (
+                f"Frontier signal from {' / '.join(entity.source_types)}, "
+                f"focused on {' / '.join(sub_tags[:2])}."
+            )
 
-    bullets: list[str] = []
-    if entity.resonance_count >= 2:
-        bullets.append(f"多源共振信号：已在 {entity.resonance_count} 个平台（{', '.join(entity.source_types)}）同步引发讨论")
-    elif entity.star_delta_24h >= 30:
-        bullets.append(f"社区黑马动能：GitHub 24h 新增 +{entity.star_delta_24h} ★（总星标 {entity.stars}）")
-    else:
-        bullets.append(f"前沿信号捕获：来源于 {', '.join(entity.source_types)}，领域聚焦 {'、'.join(sub_tags[:2])}")
+        bullets: list[str] = []
+        if entity.resonance_count >= 2:
+            bullets.append(
+                f"Cross-platform resonance: trending simultaneously across {entity.resonance_count} platforms "
+                f"({', '.join(entity.source_types)})."
+            )
+        elif entity.star_delta_24h >= 30:
+            bullets.append(
+                f"Breakout community velocity: +{entity.star_delta_24h} GitHub stars in 24h ({entity.stars} total)."
+            )
+        else:
+            bullets.append(
+                f"Frontier signal from {', '.join(entity.source_types)}, focused on {', '.join(sub_tags[:2])}."
+            )
 
-    if has_paper and has_code:
-        bullets.append("兼具论文/技术说明与开源代码仓库，便于快速验证核心方法")
-    elif has_demo:
-        bullets.append("提供在线可交互 Demo/Space，无需繁琐环境配置即可直接体验")
-    elif has_code:
-        bullets.append("完整代码已开源，可直接阅读实现细节并集成到个人工作流")
-    else:
-        bullets.append("具备较高算法或工程启发价值，适合关注该赛道的最新演化趋势")
+        if has_paper and has_code:
+            bullets.append("Published with both a technical paper and open-source code for direct verification.")
+        elif has_demo:
+            bullets.append("Includes an interactive online Demo/Space playable directly in the browser with zero setup.")
+        elif has_code:
+            bullets.append("Published with open-source code ready to inspect, benchmark, or integrate locally.")
+        else:
+            bullets.append("High algorithmic or engineering inspiration for tracking frontier developments.")
 
-    if entity.score_pedigree >= 84:
-        bullets.append(f"高含金量团队背书（Pedigree {entity.score_pedigree:.0f}），具备强行业风向标意义")
-    elif entity.is_wildcard:
-        bullets.append("草根黑马野卡入选：不依赖大厂光环，凭借社区高增速脱颖而出")
-    else:
-        bullets.append(f"双轨特征鲜明（算法分 {algo_score:.1f} / 创意分 {creative_score:.1f}），值得列入今日精选")
+        if entity.score_pedigree >= 84:
+            bullets.append(
+                f"Strong research/lab pedigree (Pedigree {entity.score_pedigree:.0f}) signaling high industry relevance."
+            )
+        elif entity.is_wildcard:
+            bullets.append("Wildcard breakout pick: rising on organic community velocity without major-lab backing.")
+        else:
+            bullets.append(
+                f"Distinct dual-track profile (Algo {algo_score:.1f} / Creative {creative_score:.1f}) selected for today's edition."
+            )
 
-    if has_demo:
-        repro_diff = 1
-        repro_note = "提供在线交互 Demo（浏览器即点即玩）"
-    elif has_code and not has_paper:
-        repro_diff = 2
-        repro_note = "提供开源代码仓库，本地按 README 配置依赖即可运行"
-    elif has_code and has_paper:
-        repro_diff = 3
-        repro_note = "含论文与官方代码实现，本地复现建议配置独立 GPU 环境"
-    else:
-        repro_diff = 4
-        repro_note = "以论文/技术博客为主，适合作为架构设计与实验灵感参考"
+        if has_demo:
+            repro_diff = 1
+            repro_note = "Interactive online demo available — try directly in the browser"
+        elif has_code and not has_paper:
+            repro_diff = 2
+            repro_note = "Open-source repository — follow README to install dependencies and run locally"
+        elif has_code and has_paper:
+            repro_diff = 3
+            repro_note = "Includes paper and official code — dedicated GPU recommended for reproduction"
+        else:
+            repro_diff = 4
+            repro_note = "Paper or technical blog — ideal for architectural study and experimental inspiration"
 
-    mechanism_note = (
-        f"核心聚焦 {' / '.join(sub_tags[:3])}。"
-        + (f"摘要要点：{raw_snippet[:150]}" if raw_snippet else "可结合传送门直达源码或原文查看完整实现。")
-    )
+        mechanism_note = (
+            f"Core focus: {' / '.join(sub_tags[:3])}. "
+            + (
+                f"Key summary: {raw_snippet[:180]}"
+                if raw_snippet
+                else "Open the direct links to inspect the full implementation or paper."
+            )
+        )
+    else:
+        if first_sentence:
+            one_liner = first_sentence
+        elif entity.stars > 0:
+            one_liner = f"开源项目 {entity.subtitle}，社区 24h 飙升 +{entity.star_delta_24h} Stars，聚焦 {'/'.join(sub_tags[:2])} 方向。"
+        else:
+            one_liner = f"来自 {'/'.join(entity.source_types)} 的热门信号，聚焦 {'/'.join(sub_tags[:2])} 前沿实践。"
+
+        bullets = []
+        if entity.resonance_count >= 2:
+            bullets.append(f"多源共振信号：已在 {entity.resonance_count} 个平台（{', '.join(entity.source_types)}）同步引发讨论")
+        elif entity.star_delta_24h >= 30:
+            bullets.append(f"社区黑马动能：GitHub 24h 新增 +{entity.star_delta_24h} ★（总星标 {entity.stars}）")
+        else:
+            bullets.append(f"前沿信号捕获：来源于 {', '.join(entity.source_types)}，领域聚焦 {'、'.join(sub_tags[:2])}")
+
+        if has_paper and has_code:
+            bullets.append("兼具论文/技术说明与开源代码仓库，便于快速验证核心方法")
+        elif has_demo:
+            bullets.append("提供在线可交互 Demo/Space，无需繁琐环境配置即可直接体验")
+        elif has_code:
+            bullets.append("完整代码已开源，可直接阅读实现细节并集成到个人工作流")
+        else:
+            bullets.append("具备较高算法或工程启发价值，适合关注该赛道的最新演化趋势")
+
+        if entity.score_pedigree >= 84:
+            bullets.append(f"高含金量团队背书（Pedigree {entity.score_pedigree:.0f}），具备强行业风向标意义")
+        elif entity.is_wildcard:
+            bullets.append("草根黑马野卡入选：不依赖大厂光环，凭借社区高增速脱颖而出")
+        else:
+            bullets.append(f"双轨特征鲜明（算法分 {algo_score:.1f} / 创意分 {creative_score:.1f}），值得列入今日精选")
+
+        if has_demo:
+            repro_diff = 1
+            repro_note = "提供在线交互 Demo（浏览器即点即玩）"
+        elif has_code and not has_paper:
+            repro_diff = 2
+            repro_note = "提供开源代码仓库，本地按 README 配置依赖即可运行"
+        elif has_code and has_paper:
+            repro_diff = 3
+            repro_note = "含论文与官方代码实现，本地复现建议配置独立 GPU 环境"
+        else:
+            repro_diff = 4
+            repro_note = "以论文/技术博客为主，适合作为架构设计与实验灵感参考"
+
+        mechanism_note = (
+            f"核心聚焦 {' / '.join(sub_tags[:3])}。"
+            + (f"摘要要点：{raw_snippet[:150]}" if raw_snippet else "可结合传送门直达源码或原文查看完整实现。")
+        )
 
     return LLMItemEvaluation(
         canonical_id=entity.canonical_id,
@@ -323,7 +458,12 @@ def _local_heuristic_evaluate(entity: CanonicalEntity) -> LLMItemEvaluation:
     )
 
 
-def _build_triage_prompt(batch: list[CanonicalEntity], user_focus_topics: str = "") -> str:
+def _build_triage_prompt(
+    batch: list[CanonicalEntity],
+    user_focus_topics: str = "",
+    output_language: str = "zh",
+) -> str:
+    is_en = (output_language or "zh").strip().lower() == "en"
     payload = []
     for ent in batch:
         payload.append(
@@ -338,9 +478,22 @@ def _build_triage_prompt(batch: list[CanonicalEntity], user_focus_topics: str = 
         )
     focus_clause = ""
     if (user_focus_topics or "").strip():
-        focus_clause = (
-            f"\n【用户主动指定的本期加权方向】：{user_focus_topics.strip()}。"
-            "符合这些方向的优质项目可适当加 0.5~1.0 分，但请保持至少 40% 的跨领域惊喜发现，绝不制造信息茧房。\n"
+        if is_en:
+            focus_clause = (
+                f"\n[User-specified focus topics]: {user_focus_topics.strip()}. "
+                "Strong projects matching these topics may receive a +0.5 to +1.0 boost, "
+                "but keep at least 40% cross-domain serendipity to prevent filter bubbles.\n"
+            )
+        else:
+            focus_clause = (
+                f"\n【用户主动指定的本期加权方向】：{user_focus_topics.strip()}。"
+                "符合这些方向的优质项目可适当加 0.5~1.0 分，但请保持至少 40% 的跨领域惊喜发现，绝不制造信息茧房。\n"
+            )
+    if is_en:
+        return (
+            focus_clause
+            + 'Run rapid triage scoring on the following candidates and return compact JSON `{"items": [...]}`:\n'
+            + json.dumps(payload, ensure_ascii=False)
         )
     return (
         focus_clause
@@ -449,13 +602,15 @@ async def _call_triage_batch(
     use_gemini: bool,
 ) -> tuple[dict[str, LLMTriageScore], int, int]:
     """Pass 1 compact triage call (10 items/batch, ~35 output tokens/item)."""
-    user_prompt = _build_triage_prompt(batch, settings.user_focus_topics)
+    output_lang = getattr(settings, "output_language", "zh") or "zh"
+    triage_sys_prompt = TRIAGE_SYSTEM_PROMPT_EN if output_lang == "en" else TRIAGE_SYSTEM_PROMPT
+    user_prompt = _build_triage_prompt(batch, settings.user_focus_topics, output_language=output_lang)
     if use_gemini:
         api_key = settings.effective_gemini_key()
         model = (settings.gemini_model or "gemini-3-flash-preview").strip()
         base = (settings.gemini_base_url or "https://generativelanguage.googleapis.com").rstrip("/")
         body = {
-            "systemInstruction": {"parts": [{"text": TRIAGE_SYSTEM_PROMPT}]},
+            "systemInstruction": {"parts": [{"text": triage_sys_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
             "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
         }
@@ -481,7 +636,7 @@ async def _call_triage_batch(
             "temperature": 0.2,
             "response_format": {"type": "json_object"},
             "messages": [
-                {"role": "system", "content": TRIAGE_SYSTEM_PROMPT},
+                {"role": "system", "content": triage_sys_prompt},
                 {"role": "user", "content": user_prompt},
             ],
         }
@@ -507,7 +662,8 @@ async def _call_triage_batch(
     return out, p_tok, c_tok
 
 
-def _build_batch_user_prompt(batch: list[CanonicalEntity]) -> str:
+def _build_batch_user_prompt(batch: list[CanonicalEntity], output_language: str = "zh") -> str:
+    is_en = (output_language or "zh").strip().lower() == "en"
     payload = []
     for ent in batch:
         payload.append(
@@ -528,6 +684,11 @@ def _build_batch_user_prompt(batch: list[CanonicalEntity]) -> str:
                 },
                 "context": (ent.summary_combined or "")[:900],
             }
+        )
+    if is_en:
+        return (
+            'Evaluate each candidate AI project/paper below in crisp English and return strict JSON `{"items": [...]}`:\n'
+            + json.dumps(payload, ensure_ascii=False, indent=1)
         )
     return (
         "请对以下候选 AI 项目/论文逐一评分并输出严格 JSON 对象 `{\"items\": [...]}`：\n"
@@ -566,10 +727,12 @@ async def _call_gemini_batch(
     api_key = settings.effective_gemini_key()
     model = (settings.gemini_model or "gemini-3-flash-preview").strip()
     base = (settings.gemini_base_url or "https://generativelanguage.googleapis.com").rstrip("/")
+    output_lang = getattr(settings, "output_language", "zh") or "zh"
+    sys_prompt = SYSTEM_PROMPT_EN if output_lang == "en" else SYSTEM_PROMPT
 
     body = {
-        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-        "contents": [{"role": "user", "parts": [{"text": _build_batch_user_prompt(batch)}]}],
+        "systemInstruction": {"parts": [{"text": sys_prompt}]},
+        "contents": [{"role": "user", "parts": [{"text": _build_batch_user_prompt(batch, output_language=output_lang)}]}],
         "generationConfig": {
             "temperature": 0.25,
             "responseMimeType": "application/json",
@@ -621,13 +784,16 @@ async def _call_openai_compat_batch(
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
 
+    output_lang = getattr(settings, "output_language", "zh") or "zh"
+    sys_prompt = SYSTEM_PROMPT_EN if output_lang == "en" else SYSTEM_PROMPT
+
     body = {
         "model": model,
         "temperature": 0.25,
         "response_format": {"type": "json_object"},
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": _build_batch_user_prompt(batch)},
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": _build_batch_user_prompt(batch, output_language=output_lang)},
         ],
     }
 
@@ -661,11 +827,13 @@ async def _call_openai_compat_batch(
 
 def _apply_evaluation(entity: CanonicalEntity, ev: LLMItemEvaluation, model_used: str) -> None:
     """Apply Stage 2 evaluation and compute exact Dual-Track final scores per DESIGN_SPEC.md."""
-    entity.title_zh = ev.title_zh.strip() or entity.primary_title
+    raw_title = (ev.title_zh or ev.display_title or "").strip()
+    entity.title_zh = raw_title or entity.primary_title
     entity.one_liner = ev.one_liner.strip() or entity.primary_title
     entity.why_it_matters = [str(b).strip() for b in ev.why_it_matters if str(b).strip()][:3]
     entity.mechanism_note = ev.mechanism_note.strip()
-    entity.sub_tags = [str(t).strip().lstrip("#") for t in ev.sub_tags if str(t).strip()][:5]
+    raw_tags = ev.sub_tags or ev.tags
+    entity.sub_tags = [str(t).strip().lstrip("#") for t in raw_tags if str(t).strip()][:5]
     entity.repro_difficulty = max(1, min(5, int(ev.repro_difficulty)))
     entity.repro_note = ev.repro_note.strip()
     entity.read_time_min = max(1, min(15, int(ev.read_time_min)))
@@ -714,6 +882,7 @@ async def run_stage2_scoring(
         return metrics
 
     provider = (settings.llm_provider or "gemini").strip().lower()
+    output_lang = getattr(settings, "output_language", "zh") or "zh"
     llm_ready = settings.is_llm_configured()
     use_gemini = llm_ready and provider == "gemini"
     use_openai = llm_ready and provider == "openai"
@@ -721,7 +890,7 @@ async def run_stage2_scoring(
     if not use_gemini and not use_openai:
         logger.info("No LLM API key configured; running Local Heuristic Fallback for %d candidates", len(candidates))
         for ent in candidates:
-            ev = _local_heuristic_evaluate(ent)
+            ev = _local_heuristic_evaluate(ent, output_language=output_lang)
             _apply_evaluation(ent, ev, "local-heuristic-fallback")
         metrics.model_used = "local-heuristic-fallback"
         metrics.batches_fallback = max(1, (len(candidates) + batch_size - 1) // batch_size)
@@ -740,7 +909,7 @@ async def run_stage2_scoring(
     )
     async with client_ctx as client:
         # Two-Pass Quota-Saving Funnel: when candidate pool > 32, run Pass 1 compact triage (10/batch)
-        # to let Gemini scan 100-150 items cheaply, then run Pass 2 deep Chinese synthesis ONLY on Top 28!
+        # to let LLM scan 100-150 items cheaply, then run Pass 2 deep synthesis ONLY on Top 28!
         deep_candidates = list(candidates)
         if len(candidates) > 32:
             triage_batches = [candidates[i : i + 10] for i in range(0, len(candidates), 10)]
@@ -752,9 +921,10 @@ async def run_stage2_scoring(
                         t_map, p_tok, c_tok = await _call_triage_batch(client, settings, tb, use_gemini)
                         metrics.prompt_tokens += p_tok
                         metrics.completion_tokens += c_tok
-                        rate_in = GEMINI_IN_CNY_PER_M if use_gemini else OPENAI_IN_CNY_PER_M
-                        rate_out = GEMINI_OUT_CNY_PER_M if use_gemini else OPENAI_OUT_CNY_PER_M
-                        metrics.est_cost_cny += (p_tok / 1_000_000.0) * rate_in + (c_tok / 1_000_000.0) * rate_out
+                        if not is_local_openai:
+                            rate_in = GEMINI_IN_CNY_PER_M if use_gemini else OPENAI_IN_CNY_PER_M
+                            rate_out = GEMINI_OUT_CNY_PER_M if use_gemini else OPENAI_OUT_CNY_PER_M
+                            metrics.est_cost_cny += (p_tok / 1_000_000.0) * rate_in + (c_tok / 1_000_000.0) * rate_out
                         triage_results.update(t_map)
                     except Exception as exc:
                         logger.warning("Stage 2 Pass-1 triage batch failed (%s); keeping Stage-1 rank", redact_secrets(exc))
@@ -774,7 +944,11 @@ async def run_stage2_scoring(
                     ent.score_final = round(max(0.0, max(s_a, s_b) + (8.0 if l_a >= 75 and l_c >= 75 else 0.0)), 1)
                     ent.slop_penalty = pen
                 else:
-                    _apply_evaluation(ent, _local_heuristic_evaluate(ent), "local-heuristic-fallback")
+                    _apply_evaluation(
+                        ent,
+                        _local_heuristic_evaluate(ent, output_language=output_lang),
+                        "local-heuristic-fallback",
+                    )
 
             candidates.sort(key=lambda e: (e.score_final, e.resonance_count, e.score_velocity), reverse=True)
             deep_cap = max(24, int(settings.daily_limit) + 10)
@@ -782,7 +956,11 @@ async def run_stage2_scoring(
             # Fill lightweight fallback metadata on non-shortlisted rows so DB rows stay consistent
             for ent in candidates[deep_cap:]:
                 if not ent.title_zh:
-                    _apply_evaluation(ent, _local_heuristic_evaluate(ent), "triage-only")
+                    _apply_evaluation(
+                        ent,
+                        _local_heuristic_evaluate(ent, output_language=output_lang),
+                        "triage-only",
+                    )
 
         batches = [deep_candidates[i : i + batch_size] for i in range(0, len(deep_candidates), batch_size)]
 
@@ -801,10 +979,11 @@ async def run_stage2_scoring(
                         eval_map, p_tok, c_tok = await _call_openai_compat_batch(client, settings, batch)
                         metrics.prompt_tokens += p_tok
                         metrics.completion_tokens += c_tok
-                        metrics.est_cost_cny += (
-                            (p_tok / 1_000_000.0) * OPENAI_IN_CNY_PER_M
-                            + (c_tok / 1_000_000.0) * OPENAI_OUT_CNY_PER_M
-                        )
+                        if not is_local_openai:
+                            metrics.est_cost_cny += (
+                                (p_tok / 1_000_000.0) * OPENAI_IN_CNY_PER_M
+                                + (c_tok / 1_000_000.0) * OPENAI_OUT_CNY_PER_M
+                            )
 
                     metrics.batches_ok += 1
                     for ent in batch:
@@ -812,12 +991,20 @@ async def run_stage2_scoring(
                         if ev is not None:
                             _apply_evaluation(ent, ev, active_model)
                         else:
-                            _apply_evaluation(ent, _local_heuristic_evaluate(ent), "local-heuristic-fallback")
+                            _apply_evaluation(
+                                ent,
+                                _local_heuristic_evaluate(ent, output_language=output_lang),
+                                "local-heuristic-fallback",
+                            )
                 except Exception as exc:
                     logger.warning("Stage 2 batch failed (%s); applying local heuristic fallback", redact_secrets(exc))
                     metrics.batches_fallback += 1
                     for ent in batch:
-                        _apply_evaluation(ent, _local_heuristic_evaluate(ent), "local-heuristic-fallback")
+                        _apply_evaluation(
+                            ent,
+                            _local_heuristic_evaluate(ent, output_language=output_lang),
+                            "local-heuristic-fallback",
+                        )
 
         await asyncio.gather(*(_eval_batch(b) for b in batches))
 

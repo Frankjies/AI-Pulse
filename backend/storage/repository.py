@@ -1149,6 +1149,7 @@ class Repository:
             "openai_model": settings.openai_model,
             "has_openai_key": bool(settings.effective_openai_key()),
             "is_llm_configured": settings.is_llm_configured(),
+            "output_language": settings.output_language,
             "x_tier": int(settings.x_tier),
             "proxy_url": settings.proxy_url,
             "sources": sources,

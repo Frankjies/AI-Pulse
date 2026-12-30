@@ -585,3 +585,452 @@ def test_edge_fallback_without_tray_waits_on_proc_and_exits_cleanly(
 
     tray_mod.run_desktop_shell("http://127.0.0.1:8765", lambda: None)
     assert waited["called"] is True
+
+
+# ==============================================================================
+# 9. Bilingual UI (zh / en) Switcher & I18N Dictionary Parity Audit
+# ==============================================================================
+
+
+def test_frontend_bilingual_i18n_switcher_and_key_parity(tmp_path: Path) -> None:
+    """Verify #btnLangToggle, I18N zh/en 100% key parity, and zero missing data-i18n* / t() keys."""
+    import re
+    import subprocess
+
+    index_path = Path(__file__).resolve().parent.parent / "backend" / "static" / "index.html"
+    html_text = index_path.read_text(encoding="utf-8")
+
+    # 1. Switcher control, storage key, and engine hooks must exist
+    assert 'id="btnLangToggle"' in html_text
+    assert "ai_pulse_lang_v1" in html_text
+    assert "function applyUiLanguage(" in html_text
+
+    # 2. Extract and parse I18N object via Node.js
+    scripts = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)</script>", html_text, flags=re.IGNORECASE)
+    assert len(scripts) >= 1
+    js_code = scripts[0]
+
+    m_i18n = re.search(r"const I18N = (\{[\s\S]*?\n      \});", js_code)
+    assert m_i18n, "Expected `const I18N = { zh: ..., en: ... };` in index.html"
+
+    dumper = tmp_path / "dump_i18n.js"
+    dumper.write_text(
+        f"const I18N = {m_i18n.group(1)};\nconsole.log(JSON.stringify(I18N));\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(["node", str(dumper)], capture_output=True, text=True, encoding="utf-8", timeout=15)
+    assert proc.returncode == 0, f"Failed to parse I18N via node:\n{proc.stderr}"
+
+    i18n_map = json.loads(proc.stdout)
+    assert "zh" in i18n_map and "en" in i18n_map
+    zh_keys = set(i18n_map["zh"].keys())
+    en_keys = set(i18n_map["en"].keys())
+    assert len(zh_keys) >= 200, f"Expected comprehensive i18n dictionary, got only {len(zh_keys)} keys"
+    assert zh_keys == en_keys, (
+        f"I18N key parity mismatch! only_zh={sorted(zh_keys - en_keys)}, only_en={sorted(en_keys - zh_keys)}"
+    )
+
+    # 3. Every static HTML data-i18n* attribute key must exist in BOTH zh and en
+    html_markup = html_text.split("<script>")[0]
+    html_i18n_keys = set(re.findall(r'data-i18n(?:-[a-z]+)?="([^"]+)"', html_markup))
+    assert len(html_i18n_keys) >= 100
+    assert html_i18n_keys - zh_keys == set(), f"Missing HTML data-i18n keys: {sorted(html_i18n_keys - zh_keys)}"
+
+    # 4. Every literal t('...') call in JS must exist in BOTH zh and en
+    js_t_keys = set(re.findall(r"""\bt\(\s*['"]([a-zA-Z0-9_.-]+)['"]""", js_code))
+    assert len(js_t_keys) >= 100
+    assert js_t_keys - zh_keys == set(), f"Missing JS t() keys: {sorted(js_t_keys - zh_keys)}"
+
+    # 5. English values should not accidentally contain untranslated Chinese (outside lang switcher labels)
+    allowed_bilingual_keys = {"topbar.langTitle", "cmd.langTitle", "cmd.langSub"}
+    en_cn_leaks = {
+        k: v
+        for k, v in i18n_map["en"].items()
+        if k not in allowed_bilingual_keys and re.search(r"[\u4e00-\u9fff]", str(v))
+    }
+    assert en_cn_leaks == {}, f"Unexpected Chinese characters in I18N.en: {en_cn_leaks}"
+
+    # 6. Verify updated honest cost copy & backend output_language sync hook
+    assert i18n_map["zh"]["sidebar.todayCost"] == "今日 API 估算"
+    assert i18n_map["en"]["sidebar.todayCost"] == "Est. API Value"
+    assert "sidebar.todayCostHint" in zh_keys and "sidebar.costLocalFree" in zh_keys
+    assert "weekly.costLocalFree" in zh_keys
+    assert 'data-i18n-title="sidebar.todayCostHint"' in html_markup
+    assert "output_language: next" in js_code
+
+
+# ==============================================================================
+# 10. End-to-End Content Language (output_language: "zh" | "en") & Local Zero-Cost Telemetry
+# ==============================================================================
+
+
+def test_output_language_settings_defaults_validation_and_api_roundtrip(
+    client: TestClient,
+    isolated_env: dict[str, Path],
+) -> None:
+    """AppSettings.output_language defaults to 'zh', normalizes case/whitespace, and round-trips via API."""
+    assert AppSettings().output_language == "zh"
+    assert AppSettings(output_language=" EN ").output_language == "en"
+    assert AppSettings(output_language="ZH").output_language == "zh"
+    assert AppSettings(output_language="").output_language == "zh"
+
+    # Legacy settings.yaml without output_language must upgrade seamlessly to "zh"
+    isolated_env["settings_path"].write_text("llm_provider: gemini\ndaily_limit: 14\n", encoding="utf-8")
+    loaded = load_settings()
+    assert loaded.output_language == "zh"
+    assert loaded.daily_limit == 14
+
+    r_get_default = client.get("/api/system/settings")
+    assert r_get_default.status_code == 200
+    assert r_get_default.json()["output_language"] == "zh"
+
+    r_status_default = client.get("/api/system/status")
+    assert r_status_default.status_code == 200
+    assert r_status_default.json()["output_language"] == "zh"
+
+    # Round-trip to "en"
+    r_post = client.post("/api/system/settings", json={"output_language": "en"})
+    assert r_post.status_code == 200
+    assert r_post.json()["ok"] is True
+    assert r_post.json()["settings"]["output_language"] == "en"
+
+    r_get_en = client.get("/api/system/settings")
+    assert r_get_en.status_code == 200
+    assert r_get_en.json()["output_language"] == "en"
+
+    r_status_en = client.get("/api/system/status")
+    assert r_status_en.status_code == 200
+    assert r_status_en.json()["output_language"] == "en"
+
+    # Reject invalid value cleanly (HTTP 422)
+    r_bad = client.post("/api/system/settings", json={"output_language": "fr"})
+    assert r_bad.status_code == 422
+
+
+def test_stage2_english_fallback_prompt_and_runner_skips_chinese_translation(
+    repo: Repository,
+    make_raw_item: Callable[..., Any],
+    make_canonical_entity: Callable[..., CanonicalEntity],
+    write_settings: Callable[..., AppSettings],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """output_language='en' yields crisp English fallback, English LLM prompts, and skips Chinese translation."""
+    import re
+    import backend.pipeline.runner as runner_mod
+
+    # 1. Local zero-key fallback in English mode contains zero Chinese characters
+    ent_fb = make_canonical_entity(
+        canonical_id="en_fallback_1",
+        primary_title="HyperRender: Real-Time WebGPU Gaussian Splatting Engine",
+        subtitle="studio/hyperrender",
+        summary_combined="[GitHub] Real-time WebGPU Gaussian Splatting renderer with zero native dependencies.",
+        stars=640,
+        star_delta_24h=210,
+    )
+    en_nokey = AppSettings(output_language="en", gemini_api_key="", openai_api_key="", openai_base_url="")
+    metrics_fb = asyncio.run(run_stage2_scoring([ent_fb], settings=en_nokey))
+    assert metrics_fb.model_used == "local-heuristic-fallback"
+    for field_val in [
+        ent_fb.title_zh,
+        ent_fb.one_liner,
+        ent_fb.mechanism_note,
+        ent_fb.repro_note,
+        *ent_fb.why_it_matters,
+        *ent_fb.sub_tags,
+    ]:
+        assert not re.search(r"[\u4e00-\u9fff]", field_val), f"Unexpected Chinese in EN fallback: {field_val}"
+    assert "Published with open-source code" in " ".join(ent_fb.why_it_matters)
+
+    # 2. LLM prompt in English mode sends English system & user instructions
+    ent_llm = make_canonical_entity(
+        canonical_id="en_llm_prompt_1",
+        primary_title="SparseKV: Sublinear Long-Context Inference",
+    )
+    en_gemini = AppSettings(
+        output_language="en",
+        llm_provider="gemini",
+        gemini_api_key="AIzaSyEnglishPromptTest123456",
+        gemini_model="gemini-3-flash-preview",
+    )
+    captured_bodies: list[dict[str, Any]] = []
+
+    def _en_gemini_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        captured_bodies.append(body)
+        payload = {
+            "items": [
+                {
+                    "canonical_id": "en_llm_prompt_1",
+                    "title_zh": "SparseKV: Sublinear Long-Context Inference",
+                    "one_liner": "Cuts long-context KV cache memory by 78% with fused Triton kernels.",
+                    "why_it_matters": [
+                        "Introduces sublinear dynamic block-sparse attention routing.",
+                        "Open-source Triton kernels benchmarked on single 24GB GPUs.",
+                        "Enables 128K context inference without accuracy collapse.",
+                    ],
+                    "mechanism_note": "Combines page-level routing with FP8 quantized residual KV blocks.",
+                    "track": "algorithmic",
+                    "sub_tags": ["Inference", "Architecture"],
+                    "repro_difficulty": 2,
+                    "repro_note": "Runs locally on a single consumer GPU.",
+                    "read_time_min": 4,
+                    "art_seed": "kernel",
+                    "algorithmic_depth": 9.1,
+                    "creative_fun_factor": 7.0,
+                    "slop_penalty": 0.0,
+                }
+            ]
+        }
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}],
+                "usageMetadata": {"promptTokenCount": 400, "candidatesTokenCount": 200},
+            },
+        )
+
+    monkeypatch.setattr(
+        s2_mod,
+        "build_async_client",
+        lambda s, timeout=65.0, headers=None: httpx.AsyncClient(transport=httpx.MockTransport(_en_gemini_handler)),
+    )
+    metrics_llm = asyncio.run(run_stage2_scoring([ent_llm], settings=en_gemini))
+    assert metrics_llm.batches_ok == 1
+    assert len(captured_bodies) == 1
+    sys_text = captured_bodies[0]["systemInstruction"]["parts"][0]["text"]
+    user_text = captured_bodies[0]["contents"][0]["parts"][0]["text"]
+    assert "magazine-grade English" in sys_text
+    assert not re.search(r"[\u4e00-\u9fff]", sys_text)
+    assert "crisp English" in user_text
+    assert ent_llm.title_zh == "SparseKV: Sublinear Long-Context Inference"
+
+    # 3. runner.run_daily_pipeline skips ensure_chinese_translations when output_language == "en"
+    write_settings(output_language="en", gemini_api_key="", openai_api_key="", openai_base_url="")
+
+    class _FakeAdapter:
+        def __init__(self, key: str, items: list[Any]) -> None:
+            self.adapter_key = key
+            self._items = items
+
+        async def fetch(self) -> list[Any]:
+            return list(self._items)
+
+    sample_raw = make_raw_item(
+        source_type="github",
+        source_item_id="en-org/english-demo",
+        title="EnglishDemo: Playable WebGPU Physics Sandbox",
+        summary_raw="Browser-native WebGPU physics sandbox with interactive shaders.",
+    )
+    monkeypatch.setattr(runner_mod, "GitHubAdapter", lambda s, repo=None: _FakeAdapter("github", [sample_raw]))
+    monkeypatch.setattr(runner_mod, "ArxivHFAdapter", lambda s: _FakeAdapter("hf_arxiv", []))
+    monkeypatch.setattr(runner_mod, "CommunityAdapter", lambda s: _FakeAdapter("community", []))
+    monkeypatch.setattr(runner_mod, "XSocialAdapter", lambda s: _FakeAdapter("x", []))
+
+    async def _noop_expand(*args: Any, **kwargs: Any) -> None:
+        return None
+
+    async def _noop_thumbs(*args: Any, **kwargs: Any) -> int:
+        return 0
+
+    translate_called = {"count": 0}
+
+    async def _spy_translate(*args: Any, **kwargs: Any) -> int:
+        translate_called["count"] += 1
+        return 0
+
+    monkeypatch.setattr(runner_mod, "expand_short_urls", _noop_expand)
+    monkeypatch.setattr(runner_mod, "hydrate_selected_thumbnails", _noop_thumbs)
+    monkeypatch.setattr(runner_mod, "ensure_chinese_translations", _spy_translate)
+
+    res = asyncio.run(runner_mod.run_daily_pipeline(force=True, repo=repo, notify=False))
+    assert res["selected_count"] == 1
+    assert translate_called["count"] == 0, "ensure_chinese_translations MUST NOT be called in English mode"
+    snap = runner_mod.sync_tracker.snapshot()
+    assert snap["stage_label"] == "Sync complete"
+
+
+def test_weekly_digest_english_fallback_and_llm_prompt(
+    repo: Repository,
+    seed_canonical_item: Callable[..., dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """generate_weekly_digest with output_language='en' produces crisp English output in both fallback and LLM modes."""
+    import re
+
+    tz8 = timezone(timedelta(hours=8))
+    wed = datetime(2026, 12, 30, 10, 0, tzinfo=tz8)
+
+    # 1. Empty DB English fallback
+    en_nokey = AppSettings(output_language="en", gemini_api_key="", openai_api_key="", openai_base_url="")
+    empty_en = asyncio.run(generate_weekly_digest(force=True, repo=repo, settings=en_nokey, now=wed))
+    assert "Weekly AI Briefing" in empty_en["headline"]
+    assert not re.search(r"[\u4e00-\u9fff]", empty_en["headline"])
+    assert not re.search(r"[\u4e00-\u9fff]", empty_en["executive_summary"])
+    assert not re.search(r"[\u4e00-\u9fff]", empty_en["trends"][0]["title"])
+
+    # 2. Populated DB English fallback
+    seed_canonical_item(
+        digest_date=today_date_str(),
+        canonical_id="weekly_en_item_1",
+        primary_title="WorldCraft-3D: Real-Time Gaussian World Engine",
+        title_zh="WorldCraft-3D: Real-Time Gaussian World Engine",
+        one_liner="Generates interactive 3D scenes with physics directly in WebGPU.",
+        track="hybrid",
+        sub_tags=["3D Generation", "WebGPU/Shader"],
+        score_final=92.5,
+        star_delta_24h=420,
+        is_selected=True,
+    )
+    pop_en = asyncio.run(generate_weekly_digest(force=True, repo=repo, settings=en_nokey, now=wed))
+    assert not re.search(r"[\u4e00-\u9fff]", pop_en["headline"])
+    assert not re.search(r"[\u4e00-\u9fff]", pop_en["executive_summary"])
+    assert len(pop_en["trends"]) >= 3
+    for tr in pop_en["trends"]:
+        assert not re.search(r"[\u4e00-\u9fff]", tr["title"])
+        assert not re.search(r"[\u4e00-\u9fff]", tr["detail"])
+    assert not re.search(r"[\u4e00-\u9fff]", pop_en["top_items"][0]["weekly_note"])
+
+    # 3. LLM mode sends English weekly prompt
+    en_gemini = AppSettings(
+        output_language="en",
+        llm_provider="gemini",
+        gemini_api_key="AIzaSyWeeklyEnTest123456",
+        gemini_model="gemini-3-flash-preview",
+    )
+    captured: list[dict[str, Any]] = []
+
+    def _weekly_en_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        captured.append(body)
+        out = {
+            "headline": "Interactive 3D Worlds Lead This Week's AI Breakthroughs",
+            "executive_summary": "Real-time WebGPU Gaussian splatting and open-source inference led community traction.",
+            "trends": [
+                {
+                    "title": "Browser-Native 3D World Engines",
+                    "detail": "WorldCraft-3D pushed real-time physics and splatting directly into WebGPU.",
+                    "tag": "3D Generation",
+                }
+            ],
+            "item_notes": {
+                "weekly_en_item_1": "Standout hybrid build combining real-time 3DGS rendering with live physics."
+            },
+        }
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{"content": {"parts": [{"text": json.dumps(out)}]}}],
+                "usageMetadata": {"promptTokenCount": 500, "candidatesTokenCount": 220},
+            },
+        )
+
+    monkeypatch.setattr(
+        weekly_mod,
+        "build_async_client",
+        lambda s, timeout=45.0, headers=None: httpx.AsyncClient(transport=httpx.MockTransport(_weekly_en_handler)),
+    )
+    llm_en = asyncio.run(generate_weekly_digest(force=True, repo=repo, settings=en_gemini, now=wed))
+    assert len(captured) == 1
+    assert "magazine-grade English" in captured[0]["systemInstruction"]["parts"][0]["text"]
+    assert llm_en["headline"] == "Interactive 3D Worlds Lead This Week's AI Breakthroughs"
+
+
+def test_local_loopback_ollama_records_zero_cost_in_stage2_and_weekly(
+    repo: Repository,
+    make_canonical_entity: Callable[..., CanonicalEntity],
+    seed_canonical_item: Callable[..., dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Local loopback Ollama (127.0.0.1:11434) must always record est_cost_cny == 0.0 in Stage 2 and Weekly."""
+    ollama_settings = AppSettings(
+        llm_provider="openai",
+        openai_base_url="http://127.0.0.1:11434/v1",
+        openai_model="qwen2.5:7b",
+        openai_api_key="",
+        output_language="en",
+    )
+
+    # 1. Stage 2 local Ollama with large reported token counts -> est_cost_cny MUST be 0.0
+    ent = make_canonical_entity(canonical_id="ollama_zero_cost_1")
+
+    def _stage2_ollama_handler(request: httpx.Request) -> httpx.Response:
+        eval_payload = {
+            "items": [
+                {
+                    "canonical_id": "ollama_zero_cost_1",
+                    "title_zh": "PulseDemo: Local Ollama Free Inference",
+                    "one_liner": "Zero-cost local inference test item.",
+                    "why_it_matters": ["Local GPU", "Free", "Fast"],
+                    "mechanism_note": "Runs via local Ollama loopback.",
+                    "track": "creative",
+                    "sub_tags": ["Open Source"],
+                    "repro_difficulty": 1,
+                    "repro_note": "Runs locally.",
+                    "read_time_min": 2,
+                    "art_seed": "agent",
+                    "algorithmic_depth": 7.5,
+                    "creative_fun_factor": 8.0,
+                    "slop_penalty": 0.0,
+                }
+            ]
+        }
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps(eval_payload)}}],
+                "usage": {"prompt_tokens": 50000, "completion_tokens": 20000},
+            },
+        )
+
+    monkeypatch.setattr(
+        s2_mod,
+        "build_async_client",
+        lambda s, timeout=65.0, headers=None, target_url=None: httpx.AsyncClient(
+            transport=httpx.MockTransport(_stage2_ollama_handler), timeout=timeout
+        ),
+    )
+    metrics = asyncio.run(run_stage2_scoring([ent], settings=ollama_settings))
+    assert metrics.batches_ok == 1
+    assert metrics.prompt_tokens == 50000
+    assert metrics.completion_tokens == 20000
+    assert metrics.est_cost_cny == 0.0
+
+    # 2. Weekly local Ollama with large reported token counts -> est_cost_cny MUST be 0.0
+    seed_canonical_item(
+        digest_date=today_date_str(),
+        canonical_id="weekly_zero_cost_1",
+        primary_title="LocalRunner: Free On-Device AI",
+        title_zh="LocalRunner: Free On-Device AI",
+        track="creative",
+        sub_tags=["Open Source"],
+        score_final=88.0,
+        is_selected=True,
+    )
+    tz8 = timezone(timedelta(hours=8))
+    wed = datetime(2026, 12, 30, 10, 0, tzinfo=tz8)
+
+    def _weekly_ollama_handler(request: httpx.Request) -> httpx.Response:
+        out = {
+            "headline": "Local On-Device AI Leads This Week",
+            "executive_summary": "Zero-cost local models delivered fast synthesis.",
+            "trends": [{"title": "Local Inference", "detail": "Loopback Ollama runs at zero API cost.", "tag": "Local"}],
+            "item_notes": {"weekly_zero_cost_1": "Runs completely free on local hardware."},
+        }
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps(out)}}],
+                "usage": {"prompt_tokens": 40000, "completion_tokens": 15000},
+            },
+        )
+
+    monkeypatch.setattr(
+        weekly_mod,
+        "build_async_client",
+        lambda s, timeout=45.0, headers=None, target_url=None: httpx.AsyncClient(
+            transport=httpx.MockTransport(_weekly_ollama_handler), timeout=timeout
+        ),
+    )
+    digest = asyncio.run(generate_weekly_digest(force=True, repo=repo, settings=ollama_settings, now=wed))
+    assert digest["llm_model_used"] == "qwen2.5:7b"
+    assert digest["est_cost_cny"] == 0.0

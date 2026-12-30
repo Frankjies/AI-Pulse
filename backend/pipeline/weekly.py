@@ -51,6 +51,32 @@ WEEKLY_SYSTEM_PROMPT = """你是 AI Pulse（每周 AI 简报）的主编与技�
 """
 
 
+WEEKLY_SYSTEM_PROMPT_EN = """You are the Editor-in-Chief and Technology Trend Analyst for AI Pulse (Weekly AI Briefing).
+Your job is to distill the past week's top curated AI open-source projects, research papers, and creative builds (spanning Track A Research & Algorithms and Track B Creative & Applied) into a crisp, high-signal editorial weekly briefing in English.
+
+### Strictly return a JSON object (no extra commentary or Markdown code fences):
+{
+  "headline": "Crisp 8~15 word English magazine headline capturing 1~2 defining technical themes of the week — editorial, restrained, zero clickbait",
+  "executive_summary": "2~3 crisp, fluent English sentences (50~100 words) summarizing the week's algorithmic breakthroughs, creative builds, and developer consensus",
+  "trends": [
+    {
+      "title": "4~9 word English trend title",
+      "detail": "20~45 word English trend analysis referencing concrete projects or technical signals explaining why it matters",
+      "tag": "1~3 word English topic tag, e.g. Agent/MCP, Inference, 3D Generation, World Models"
+    }
+  ],
+  "item_notes": {
+    "<canonical_id>": "One crisp English milestone blurb (15~32 words) explaining why it earned a spot in this week's Top 10 and its unique value"
+  }
+}
+
+### Constraints:
+1. `trends` must contain 3~4 distinct trend insights.
+2. `item_notes` must provide one crisp English blurb (15~32 words) for EVERY `canonical_id` in the input list.
+3. ALL display text MUST be written in natural, magazine-grade English (never Chinese).
+"""
+
+
 def _parse_schedule_hhmm(schedule_time: str = "07:30") -> tuple[int, int]:
     """Parse HH:MM schedule string cleanly, falling back to (7, 30)."""
     m = re.match(r"^\s*(\d{1,2})\s*:\s*(\d{1,2})\s*$", str(schedule_time or ""))
@@ -180,16 +206,37 @@ def _select_weekly_milestones(
     return picked[:max_items]
 
 
-def _make_local_item_note(item: dict[str, Any]) -> str:
-    """Build a crisp 1-sentence Chinese weekly takeaway for a milestone item."""
+def _make_local_item_note(item: dict[str, Any], output_language: str = "zh") -> str:
+    """Build a crisp 1-sentence weekly takeaway for a milestone item in zh or en."""
+    is_en = (output_language or "zh").strip().lower() == "en"
+    res_cnt = int(item.get("resonance_count") or 1)
+    delta = int(item.get("star_delta_24h") or 0)
+
+    if is_en:
+        track_label = {
+            "algorithmic": "Research",
+            "creative": "Creative",
+            "hybrid": "Hybrid Breakthrough",
+        }.get(str(item.get("track") or "creative"), "Curated Signal")
+        one_liner = str(item.get("one_liner") or item.get("primary_title") or item.get("title_zh") or "").strip()
+        one_liner = re.sub(r"\s+", " ", one_liner)
+        prefix = track_label
+        if res_cnt >= 2:
+            prefix += f" · {res_cnt}-Source Resonance"
+        elif delta >= 50:
+            prefix += f" · +{delta}★ in 24h"
+        max_tail = 96
+        tail = one_liner[:max_tail].rstrip(",.;: ") + ("…" if len(one_liner) > max_tail else "")
+        if not tail:
+            tail = "Top AI community milestone of the week"
+        return f"[{prefix}] {tail}"
+
     track_label = {
         "algorithmic": "硬核科研",
         "creative": "创意应用",
         "hybrid": "双轨突破",
     }.get(str(item.get("track") or "creative"), "精选信号")
 
-    res_cnt = int(item.get("resonance_count") or 1)
-    delta = int(item.get("star_delta_24h") or 0)
     one_liner = str(item.get("one_liner") or item.get("title_zh") or item.get("primary_title") or "").strip()
     one_liner = re.sub(r"\s+", " ", one_liner)
 
@@ -212,9 +259,28 @@ def _build_local_fallback_weekly(
     week_end: str,
     top_items: list[dict[str, Any]],
     stats: dict[str, Any],
+    output_language: str = "zh",
 ) -> dict[str, Any]:
-    """Deterministic Chinese weekly briefing generator when LLM key is absent or unavailable."""
+    """Deterministic weekly briefing generator (zh / en) when LLM key is absent or unavailable."""
+    is_en = (output_language or "zh").strip().lower() == "en"
+
     if not top_items:
+        if is_en:
+            return {
+                "headline": f"{week_key} Weekly AI Briefing: Awaiting First Curated Signals",
+                "executive_summary": (
+                    f"Not enough curated daily signals have been collected yet for {week_start} to {week_end}. "
+                    "Click 'Sync Now' to ingest today's multi-source feed, or wait for the automatic Monday refresh to compile your Weekly AI Briefing."
+                ),
+                "trends": [
+                    {
+                        "title": "Multi-Source Signal Radar Ready",
+                        "detail": "Connected to GitHub, arXiv, Hugging Face, Hacker News, and Tier-1 Lab RSS. Weekly trends will be distilled automatically after your first sync.",
+                        "tag": "Standby",
+                    }
+                ],
+                "item_notes": {},
+            }
         return {
             "headline": f"{week_key} AI 周报：等待本周首批高潜信号入库",
             "executive_summary": (
@@ -233,14 +299,77 @@ def _build_local_fallback_weekly(
 
     top_tags = stats.get("top_tags") or []
     tag_names = [str(t[0]) for t in top_tags if isinstance(t, (list, tuple)) and t]
-    t1 = tag_names[0] if len(tag_names) >= 1 else "前沿架构"
-    t2 = tag_names[1] if len(tag_names) >= 2 else "创意应用"
 
     algo_cnt = sum(1 for it in top_items if it.get("track") in ("algorithmic", "hybrid"))
     creative_cnt = sum(1 for it in top_items if it.get("track") in ("creative", "hybrid"))
     resonant_cnt = sum(1 for it in top_items if int(it.get("resonance_count") or 1) >= 2)
     star_delta = int(stats.get("total_star_delta") or 0)
     days_cov = max(1, int(stats.get("days_covered") or 1))
+
+    if is_en:
+        t1 = tag_names[0] if len(tag_names) >= 1 else "Frontier AI"
+        t2 = tag_names[1] if len(tag_names) >= 2 else "Applied Builds"
+
+        headline = f"{t1} & {t2}: Top {len(top_items)} AI Milestones This Week"
+        if len(headline) > 76:
+            headline = f"{t1} Leads This Week's Top {len(top_items)} AI Milestones"
+
+        executive_summary = (
+            f"Over the past {days_cov} day(s), AI Pulse tracked {int(stats.get('total_raw') or 0)} multi-source signals "
+            f"and curated {len(top_items)} milestone highlights spanning {algo_cnt} research breakthroughs and {creative_cnt} creative builds. "
+            f"Developer momentum centered on {t1} and {t2}, with {resonant_cnt} cross-platform resonant hits and +{star_delta} GitHub stars gained."
+        )
+
+        trends: list[dict[str, Any]] = []
+        for tag_entry in top_tags[:3]:
+            if not isinstance(tag_entry, (list, tuple)) or len(tag_entry) < 2:
+                continue
+            tag_name, tag_cnt = str(tag_entry[0]), int(tag_entry[1])
+            matching = [
+                it.get("primary_title") or it.get("title_zh") or ""
+                for it in top_items
+                if tag_name in (it.get("sub_tags") or [])
+            ]
+            sample_str = ", ".join(m[:34] for m in matching[:2] if m)
+            detail = (
+                f"{tag_cnt} high-scoring projects pushed forward in {tag_name} this week"
+                + (f", led by {sample_str}." if sample_str else ", drawing strong attention across research and builder communities.")
+            )
+            trends.append(
+                {
+                    "title": f"Rising Momentum in {tag_name}",
+                    "detail": detail,
+                    "tag": tag_name,
+                }
+            )
+
+        if len(trends) < 3:
+            trends.append(
+                {
+                    "title": "Research Breakthroughs Meet Creative Builds",
+                    "detail": f"This week's Top {len(top_items)} maintained a balanced dual-track mix, with open-source reproducibility and live interactive demos leading adoption.",
+                    "tag": "Dual-Track",
+                }
+            )
+        if len(trends) < 3:
+            trends.append(
+                {
+                    "title": "Cross-Platform Resonance Accelerates Breakouts",
+                    "detail": f"{resonant_cnt} milestone project(s) trended across GitHub, arXiv, Hugging Face, and community feeds simultaneously this week.",
+                    "tag": "Resonance",
+                }
+            )
+
+        item_notes = {str(it["canonical_id"]): _make_local_item_note(it, output_language="en") for it in top_items}
+        return {
+            "headline": headline,
+            "executive_summary": executive_summary,
+            "trends": trends[:4],
+            "item_notes": item_notes,
+        }
+
+    t1 = tag_names[0] if len(tag_names) >= 1 else "前沿架构"
+    t2 = tag_names[1] if len(tag_names) >= 2 else "创意应用"
 
     headline = f"{t1}与{t2}齐头并进：本周 {len(top_items)} 大 AI 里程碑复盘"
     if len(headline) > 32:
@@ -253,7 +382,7 @@ def _build_local_fallback_weekly(
     )
 
     # Build 3-4 trend summaries grouped by top tags or tracks
-    trends: list[dict[str, Any]] = []
+    trends = []
     used_tags: set[str] = set()
     for tag_entry in top_tags[:3]:
         if not isinstance(tag_entry, (list, tuple)) or len(tag_entry) < 2:
@@ -295,7 +424,7 @@ def _build_local_fallback_weekly(
             }
         )
 
-    item_notes = {str(it["canonical_id"]): _make_local_item_note(it) for it in top_items}
+    item_notes = {str(it["canonical_id"]): _make_local_item_note(it, output_language="zh") for it in top_items}
     return {
         "headline": headline,
         "executive_summary": executive_summary,
@@ -310,7 +439,9 @@ def _build_weekly_user_prompt(
     week_end: str,
     top_items: list[dict[str, Any]],
     stats: dict[str, Any],
+    output_language: str = "zh",
 ) -> str:
+    is_en = (output_language or "zh").strip().lower() == "en"
     compact_items = []
     for idx, it in enumerate(top_items, start=1):
         compact_items.append(
@@ -338,6 +469,11 @@ def _build_weekly_user_prompt(
         "stats": stats,
         "top_items": compact_items,
     }
+    if is_en:
+        return (
+            "Based on this week's AI Pulse stats and Top milestone items below, generate the strict English Weekly Briefing JSON:\n"
+            + json.dumps(payload, ensure_ascii=False, indent=1)
+        )
     return (
         "请基于以下本周 AI Pulse 统计与 Top 里程碑条目，生成严格符合约定结构的中文周报 JSON：\n"
         + json.dumps(payload, ensure_ascii=False, indent=1)
@@ -354,11 +490,15 @@ async def _call_llm_weekly_synthesis(
 ) -> tuple[dict[str, Any], str, int, int, float]:
     """Send 1 single structured JSON request to Gemini (with failover) or OpenAI-compat."""
     provider = (settings.llm_provider or "gemini").strip().lower()
+    output_lang = getattr(settings, "output_language", "zh") or "zh"
+    weekly_sys_prompt = WEEKLY_SYSTEM_PROMPT_EN if output_lang == "en" else WEEKLY_SYSTEM_PROMPT
     llm_ready = settings.is_llm_configured()
     use_gemini = llm_ready and provider == "gemini"
     use_openai = llm_ready and provider == "openai"
 
-    user_prompt = _build_weekly_user_prompt(week_key, week_start, week_end, top_items, stats)
+    user_prompt = _build_weekly_user_prompt(
+        week_key, week_start, week_end, top_items, stats, output_language=output_lang
+    )
 
     if use_gemini:
         async with build_async_client(settings, timeout=45.0) as client:
@@ -367,7 +507,7 @@ async def _call_llm_weekly_synthesis(
             base = (settings.gemini_base_url or "https://generativelanguage.googleapis.com").rstrip("/")
             url = f"{base}/v1beta/models/{model}:generateContent"
             body = {
-                "systemInstruction": {"parts": [{"text": WEEKLY_SYSTEM_PROMPT}]},
+                "systemInstruction": {"parts": [{"text": weekly_sys_prompt}]},
                 "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
                 "generationConfig": {
                     "temperature": 0.3,
@@ -447,7 +587,7 @@ async def _call_llm_weekly_synthesis(
                     "temperature": 0.3,
                     "response_format": {"type": "json_object"},
                     "messages": [
-                        {"role": "system", "content": WEEKLY_SYSTEM_PROMPT},
+                        {"role": "system", "content": weekly_sys_prompt},
                         {"role": "user", "content": user_prompt},
                     ],
                 }
@@ -481,9 +621,13 @@ async def _call_llm_weekly_synthesis(
                 usage = data.get("usage") or {}
                 p_tok = int(usage.get("prompt_tokens") or 0)
                 c_tok = int(usage.get("completion_tokens") or 0)
-                est_cost = round(
-                    (p_tok / 1_000_000.0) * OPENAI_IN_CNY_PER_M + (c_tok / 1_000_000.0) * OPENAI_OUT_CNY_PER_M,
-                    4,
+                est_cost = (
+                    0.0
+                    if is_local
+                    else round(
+                        (p_tok / 1_000_000.0) * OPENAI_IN_CNY_PER_M + (c_tok / 1_000_000.0) * OPENAI_OUT_CNY_PER_M,
+                        4,
+                    )
                 )
                 choices = data.get("choices") or []
                 if not choices:
@@ -504,10 +648,17 @@ def _normalize_synthesis(
     parsed: dict[str, Any],
     fallback: dict[str, Any],
     top_items: list[dict[str, Any]],
+    output_language: str = "zh",
 ) -> dict[str, Any]:
     """Validate and merge LLM weekly synthesis with deterministic fallback defaults."""
+    is_en = (output_language or "zh").strip().lower() == "en"
+    default_tag = "AI Trends" if is_en else "AI趋势"
+
     headline = str(parsed.get("headline") or "").strip() or fallback["headline"]
-    executive_summary = str(parsed.get("executive_summary") or "").strip() or fallback["executive_summary"]
+    executive_summary = (
+        str(parsed.get("executive_summary") or parsed.get("macro_summary") or "").strip()
+        or fallback["executive_summary"]
+    )
 
     raw_trends = parsed.get("trends")
     trends: list[dict[str, str]] = []
@@ -516,16 +667,16 @@ def _normalize_synthesis(
             if not isinstance(tr, dict):
                 continue
             title = str(tr.get("title") or "").strip()
-            detail = str(tr.get("detail") or "").strip()
-            tag = str(tr.get("tag") or "AI趋势").strip().lstrip("#")
+            detail = str(tr.get("detail") or tr.get("summary") or "").strip()
+            tag = str(tr.get("tag") or default_tag).strip().lstrip("#")
             if title and detail:
-                trends.append({"title": title, "detail": detail, "tag": tag or "AI趋势"})
+                trends.append({"title": title, "detail": detail, "tag": tag or default_tag})
             if len(trends) >= 4:
                 break
     if not trends:
         trends = list(fallback["trends"])
 
-    raw_notes = parsed.get("item_notes")
+    raw_notes = parsed.get("item_notes") or parsed.get("item_blurb")
     notes_map: dict[str, str] = {}
     if isinstance(raw_notes, dict):
         for k, v in raw_notes.items():
@@ -537,7 +688,11 @@ def _normalize_synthesis(
     fallback_notes = fallback.get("item_notes") or {}
     for it in top_items:
         cid = str(it["canonical_id"])
-        merged_notes[cid] = notes_map.get(cid) or fallback_notes.get(cid) or _make_local_item_note(it)
+        merged_notes[cid] = (
+            notes_map.get(cid)
+            or fallback_notes.get(cid)
+            or _make_local_item_note(it, output_language=output_language)
+        )
 
     return {
         "headline": headline,
@@ -579,7 +734,10 @@ async def generate_weekly_digest(
         "top_tags": raw_stats.get("top_tags") or [],
     }
 
-    fallback = _build_local_fallback_weekly(week_key, week_start, week_end, top_items, stats)
+    output_lang = getattr(settings, "output_language", "zh") or "zh"
+    fallback = _build_local_fallback_weekly(
+        week_key, week_start, week_end, top_items, stats, output_language=output_lang
+    )
     synthesis = fallback
     model_used = "local-heuristic-fallback"
     p_tok = 0
@@ -593,7 +751,7 @@ async def generate_weekly_digest(
             parsed, model_used, p_tok, c_tok, est_cost = await _call_llm_weekly_synthesis(
                 week_key, week_start, week_end, top_items, stats, settings
             )
-            synthesis = _normalize_synthesis(parsed, fallback, top_items)
+            synthesis = _normalize_synthesis(parsed, fallback, top_items, output_language=output_lang)
         except Exception as exc:
             safe_err = redact_secrets(str(exc))[:260]
             logger.warning("Weekly digest LLM synthesis failed; using local fallback: %s", safe_err)
@@ -606,7 +764,10 @@ async def generate_weekly_digest(
     top_items_payload = [
         {
             "canonical_id": str(it["canonical_id"]),
-            "weekly_note": str((synthesis.get("item_notes") or {}).get(str(it["canonical_id"])) or _make_local_item_note(it)),
+            "weekly_note": str(
+                (synthesis.get("item_notes") or {}).get(str(it["canonical_id"]))
+                or _make_local_item_note(it, output_language=output_lang)
+            ),
             "rank": idx,
         }
         for idx, it in enumerate(top_items, start=1)
