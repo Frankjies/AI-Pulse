@@ -17,16 +17,30 @@ from urllib.parse import urlparse
 import yaml
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from backend.security.dpapi import is_dpapi_supported, protect_secret, unprotect_secret
+
 logger = logging.getLogger("ai_pulse.config")
 
-_SETTINGS_LOCK = threading.Lock()
+APP_VERSION = "0.2.0"
+
+_SETTINGS_LOCK = threading.RLock()
+
+SECRET_SETTING_KEYS: tuple[str, ...] = (
+    "gemini_api_key",
+    "openai_api_key",
+    "github_token",
+    "x_api_key",
+)
 
 GEMINI_MODEL_RE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+GITHUB_REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+VALID_SOURCE_TRACKS: tuple[str, ...] = ("algorithmic", "creative", "hybrid")
 
 _REDACT_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"([?&]key=)[^&\s\"'<>]+", re.IGNORECASE), r"\1***REDACTED***"),
     (re.compile(r"(x-goog-api-key['\"]?\s*[:=]\s*['\"]?)[^\s\"',;<>]+", re.IGNORECASE), r"\1***REDACTED***"),
     (re.compile(r"(Bearer\s+)[A-Za-z0-9._\-+/=]{6,}", re.IGNORECASE), r"\1***REDACTED***"),
+    (re.compile(r"dpapi:v1:[A-Za-z0-9+/=]{12,}"), "dpapi:v1:***REDACTED***"),
     (re.compile(r"\bAIza[0-9A-Za-z_-]{10,}\b"), "***REDACTED***"),
     (re.compile(r"\bAQ\.A[0-9A-Za-z._-]{8,}"), "***REDACTED***"),
     (re.compile(r"\bsk-[A-Za-z0-9._-]{10,}"), "***REDACTED***"),
@@ -113,6 +127,74 @@ def validate_gemini_model_name(value: str) -> str:
     if not GEMINI_MODEL_RE.match(v):
         raise ValueError("gemini_model must match ^[A-Za-z0-9._-]{1,80}$")
     return v
+
+
+def validate_github_repo_slug(value: str) -> str:
+    """Validate GitHub repository slug in strict owner/repo format."""
+    v = (value or "").strip()
+    if not GITHUB_REPO_SLUG_RE.match(v):
+        raise ValueError("GitHub repo must match ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    owner, repo = v.split("/", 1)
+    if owner in (".", "..") or repo in (".", "..") or ".." in v:
+        raise ValueError("GitHub repo slug contains invalid path segments")
+    return v
+
+
+def validate_custom_rss_url(value: str) -> str:
+    """Validate an RSS/Atom feed URL with strict HTTP(S) and public-host SSRF guards."""
+    from backend.ingest.base import is_safe_public_url
+
+    safe = sanitize_http_url(value)
+    if not safe or not is_safe_public_url(safe):
+        raise ValueError(f"Unsafe or invalid RSS feed URL: {value!r}")
+    return safe
+
+
+def validate_focus_topics_list(topics: list[Any]) -> list[str]:
+    """Validate and deduplicate a list of user focus topics (non-empty strings <= 60 chars, max 50)."""
+    if not isinstance(topics, list):
+        raise ValueError("focus_topics must be a list of strings")
+    if len(topics) > 50:
+        raise ValueError("focus_topics cannot exceed 50 entries")
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw_item in topics:
+        if not isinstance(raw_item, str):
+            raise ValueError("Each focus topic must be a string")
+        t = _CONTROL_CHARS_RE.sub("", raw_item).strip()
+        if not t:
+            raise ValueError("Focus topics must be non-empty strings")
+        if len(t) > 60:
+            raise ValueError("Each focus topic must be <= 60 characters")
+        key = t.lower()
+        if key not in seen:
+            seen.add(key)
+            cleaned.append(t)
+    return cleaned
+
+
+def parse_focus_topics(raw: str | list[str] | None) -> list[str]:
+    """Parse user_focus_topics string (or list) into a clean deduplicated list of topics."""
+    if not raw:
+        return []
+    if isinstance(raw, list):
+        parts = [str(item) for item in raw]
+    else:
+        parts = re.split(r"[,，、;；\n]+", str(raw))
+    out: list[str] = []
+    seen: set[str] = set()
+    for p in parts:
+        t = _CONTROL_CHARS_RE.sub("", p).strip()
+        if not t:
+            continue
+        t = t[:60]
+        key = t.lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(t)
+        if len(out) >= 50:
+            break
+    return out
 
 
 def normalize_output_language(value: Any) -> Literal["zh", "en"]:
@@ -434,6 +516,7 @@ class AppSettings(BaseModel):
             "output_language": self.output_language,
             "proxy_url": self.proxy_url,
             "schedule_time": self.schedule_time,
+            "dpapi_protected": is_dpapi_supported(),
         }
 
 
@@ -446,10 +529,15 @@ def load_settings() -> AppSettings:
             with source_path.open("r", encoding="utf-8") as fh:
                 loaded = yaml.safe_load(fh)
                 if isinstance(loaded, dict):
-                    raw = loaded
+                    raw = dict(loaded)
         except Exception as exc:
             logger.warning("Failed to read settings YAML %s (%s); using defaults", source_path, exc)
             raw = {}
+
+    for secret_key in SECRET_SETTING_KEYS:
+        if secret_key in raw and isinstance(raw[secret_key], str):
+            raw[secret_key] = unprotect_secret(raw[secret_key])
+
     try:
         return AppSettings(**raw)
     except ValidationError as exc:
@@ -467,14 +555,35 @@ def load_settings() -> AppSettings:
             return AppSettings()
 
 
-def save_settings(updates: dict[str, Any]) -> AppSettings:
+def _atomic_write_yaml(path: Path, data: dict[str, Any]) -> None:
+    """Atomically write a YAML mapping to disk using .tmp + fsync + os.replace."""
+    target_dir = path.parent
+    target_dir.mkdir(parents=True, exist_ok=True)
+    tmp_path = target_dir / f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        with tmp_path.open("w", encoding="utf-8") as fh:
+            yaml.safe_dump(data, fh, allow_unicode=True, sort_keys=False)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise
+    _load_yaml_cached.cache_clear()
+
+
+def save_settings(updates: dict[str, Any] | AppSettings) -> AppSettings:
     """Apply partial updates and persist atomically to config/settings.yaml under a lock."""
     with _SETTINGS_LOCK:
         current = load_settings()
         data = current.model_dump()
+        updates_dict = updates.model_dump() if isinstance(updates, AppSettings) else updates
 
-        secret_fields = {"gemini_api_key", "openai_api_key", "github_token", "x_api_key"}
-        for key, val in updates.items():
+        secret_fields = set(SECRET_SETTING_KEYS)
+        for key, val in updates_dict.items():
             if key not in data or val is None:
                 continue
             if key in secret_fields:
@@ -487,25 +596,17 @@ def save_settings(updates: dict[str, Any]) -> AppSettings:
                 data[key] = val
 
         validated = AppSettings(**data)
-        target_dir = SETTINGS_PATH.parent
-        target_dir.mkdir(parents=True, exist_ok=True)
-        tmp_path = target_dir / f".{SETTINGS_PATH.name}.{os.getpid()}.{threading.get_ident()}.tmp"
-        try:
-            with tmp_path.open("w", encoding="utf-8") as fh:
-                yaml.safe_dump(validated.model_dump(), fh, allow_unicode=True, sort_keys=False)
-                fh.flush()
-                os.fsync(fh.fileno())
-            os.replace(tmp_path, SETTINGS_PATH)
-        except Exception:
-            try:
-                tmp_path.unlink(missing_ok=True)
-            except Exception:
-                pass
-            raise
+        disk_payload = validated.model_dump()
+        for key in SECRET_SETTING_KEYS:
+            val = disk_payload.get(key, "")
+            if isinstance(val, str) and val.strip():
+                disk_payload[key] = protect_secret(val.strip())
+
+        _atomic_write_yaml(SETTINGS_PATH, disk_payload)
         return validated
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=8)
 def _load_yaml_cached(path_str: str, mtime: float) -> dict[str, Any]:
     path = Path(path_str)
     if not path.exists():
@@ -524,15 +625,199 @@ def load_yaml_config(path: Path) -> dict[str, Any]:
     return _load_yaml_cached(str(path), mtime)
 
 
+def _resolve_config_read_path(filename: str, fallback_path: Path) -> Path:
+    """Prefer CONFIG_DIR/<filename> when present (respecting test isolation), else fallback_path."""
+    candidate = CONFIG_DIR / filename
+    if candidate.exists():
+        return candidate
+    return fallback_path
+
+
 def load_watchlist() -> dict[str, Any]:
-    return load_yaml_config(WATCHLIST_PATH)
+    return load_yaml_config(_resolve_config_read_path("watchlist.yaml", WATCHLIST_PATH))
 
 
 def load_tier1_labs() -> dict[str, Any]:
-    return load_yaml_config(TIER1_LABS_PATH)
+    return load_yaml_config(_resolve_config_read_path("tier1_labs.yaml", TIER1_LABS_PATH))
 
 
-def load_feeds() -> list[dict[str, Any]]:
-    data = load_yaml_config(FEEDS_PATH)
+def load_feeds(*, include_disabled: bool = False) -> list[dict[str, Any]]:
+    data = load_yaml_config(_resolve_config_read_path("feeds.yaml", FEEDS_PATH))
     feeds = data.get("feeds", [])
-    return feeds if isinstance(feeds, list) else []
+    if not isinstance(feeds, list):
+        return []
+    if include_disabled:
+        return [dict(f) for f in feeds if isinstance(f, dict)]
+    return [dict(f) for f in feeds if isinstance(f, dict) and f.get("enabled", True) is not False]
+
+
+def load_custom_sources() -> dict[str, Any]:
+    """Load structured custom RSS feeds, focus topics, and GitHub watchlist entries."""
+    raw_feeds = load_feeds(include_disabled=True)
+    rss_feeds: list[dict[str, Any]] = []
+    for item in raw_feeds:
+        url = str(item.get("url") or "").strip()
+        name = str(item.get("name") or url).strip()
+        if not url:
+            continue
+        track = str(item.get("track_hint") or item.get("track") or "algorithmic").strip().lower()
+        if track not in VALID_SOURCE_TRACKS:
+            track = "algorithmic"
+        try:
+            pedigree = int(item.get("pedigree_bonus", 80))
+        except Exception:
+            pedigree = 80
+        rss_feeds.append(
+            {
+                "name": name,
+                "url": url,
+                "track": track,
+                "enabled": item.get("enabled", True) is not False,
+                "pedigree_bonus": max(0, min(100, pedigree)),
+            }
+        )
+
+    settings = load_settings()
+    focus_topics = parse_focus_topics(settings.user_focus_topics)
+
+    watchlist = load_watchlist()
+    raw_gh = watchlist.get("github_watchlist", [])
+    github_watchlist: list[dict[str, Any]] = []
+    if isinstance(raw_gh, list):
+        for entry in raw_gh:
+            if not isinstance(entry, dict):
+                continue
+            repo = str(entry.get("repo") or "").strip()
+            if not repo:
+                continue
+            track = str(entry.get("track") or "algorithmic").strip().lower()
+            if track not in VALID_SOURCE_TRACKS:
+                track = "algorithmic"
+            label = str(entry.get("label") or repo).strip()
+            github_watchlist.append(
+                {
+                    "repo": repo,
+                    "label": label,
+                    "track": track,
+                }
+            )
+
+    return {
+        "rss_feeds": rss_feeds,
+        "focus_topics": focus_topics,
+        "github_watchlist": github_watchlist,
+    }
+
+
+def save_custom_sources(payload: dict[str, Any]) -> dict[str, Any]:
+    """Validate and atomically persist custom RSS feeds, GitHub watchlist, and focus topics."""
+    if not isinstance(payload, dict):
+        raise ValueError("Custom sources payload must be an object")
+
+    with _SETTINGS_LOCK:
+        # 1. RSS Feeds -> CONFIG_DIR / feeds.yaml
+        if "rss_feeds" in payload and payload["rss_feeds"] is not None:
+            raw_feeds = payload["rss_feeds"]
+            if not isinstance(raw_feeds, list):
+                raise ValueError("rss_feeds must be a list")
+            if len(raw_feeds) > 60:
+                raise ValueError("rss_feeds cannot exceed 60 entries")
+
+            existing_feeds_path = _resolve_config_read_path("feeds.yaml", FEEDS_PATH)
+            existing_feeds_doc = dict(load_yaml_config(existing_feeds_path))
+            existing_bonus_by_url: dict[str, int] = {}
+            for old in existing_feeds_doc.get("feeds") or []:
+                if isinstance(old, dict) and old.get("url"):
+                    try:
+                        existing_bonus_by_url[str(old["url"]).strip()] = int(old.get("pedigree_bonus", 80))
+                    except Exception:
+                        pass
+
+            normalized_feeds: list[dict[str, Any]] = []
+            seen_urls: set[str] = set()
+            for entry in raw_feeds:
+                if not isinstance(entry, dict):
+                    raise ValueError("Each RSS feed entry must be an object")
+                name = _CONTROL_CHARS_RE.sub("", str(entry.get("name") or "")).strip()
+                if not name:
+                    raise ValueError("RSS feed name must be non-empty")
+                if len(name) > 100:
+                    raise ValueError("RSS feed name must be <= 100 characters")
+
+                url = validate_custom_rss_url(str(entry.get("url") or ""))
+                url_key = url.lower()
+                if url_key in seen_urls:
+                    continue
+                seen_urls.add(url_key)
+
+                track = str(entry.get("track") or entry.get("track_hint") or "algorithmic").strip().lower()
+                if track not in VALID_SOURCE_TRACKS:
+                    raise ValueError(f"Invalid RSS feed track: {track!r}")
+
+                enabled = bool(entry.get("enabled", True))
+                raw_bonus = entry.get("pedigree_bonus")
+                if raw_bonus is None:
+                    pedigree_bonus = existing_bonus_by_url.get(url, 80)
+                else:
+                    pedigree_bonus = max(0, min(100, int(raw_bonus)))
+
+                normalized_feeds.append(
+                    {
+                        "name": name,
+                        "url": url,
+                        "track_hint": track,
+                        "pedigree_bonus": pedigree_bonus,
+                        "enabled": enabled,
+                    }
+                )
+
+            existing_feeds_doc["feeds"] = normalized_feeds
+            _atomic_write_yaml(CONFIG_DIR / "feeds.yaml", existing_feeds_doc)
+
+        # 2. GitHub Watchlist -> CONFIG_DIR / watchlist.yaml (preserving all existing keys!)
+        if "github_watchlist" in payload and payload["github_watchlist"] is not None:
+            raw_gh = payload["github_watchlist"]
+            if not isinstance(raw_gh, list):
+                raise ValueError("github_watchlist must be a list")
+            if len(raw_gh) > 50:
+                raise ValueError("github_watchlist cannot exceed 50 entries")
+
+            existing_wl_path = _resolve_config_read_path("watchlist.yaml", WATCHLIST_PATH)
+            existing_wl_doc = dict(load_yaml_config(existing_wl_path))
+
+            normalized_gh: list[dict[str, Any]] = []
+            seen_repos: set[str] = set()
+            for entry in raw_gh:
+                if not isinstance(entry, dict):
+                    raise ValueError("Each github_watchlist entry must be an object")
+                repo = validate_github_repo_slug(str(entry.get("repo") or ""))
+                repo_key = repo.lower()
+                if repo_key in seen_repos:
+                    continue
+                seen_repos.add(repo_key)
+
+                label = _CONTROL_CHARS_RE.sub("", str(entry.get("label") or "")).strip() or repo
+                if len(label) > 100:
+                    raise ValueError("GitHub watchlist label must be <= 100 characters")
+
+                track = str(entry.get("track") or "algorithmic").strip().lower()
+                if track not in VALID_SOURCE_TRACKS:
+                    raise ValueError(f"Invalid GitHub watchlist track: {track!r}")
+
+                normalized_gh.append(
+                    {
+                        "repo": repo,
+                        "label": label,
+                        "track": track,
+                    }
+                )
+
+            existing_wl_doc["github_watchlist"] = normalized_gh
+            _atomic_write_yaml(CONFIG_DIR / "watchlist.yaml", existing_wl_doc)
+
+        # 3. Focus Topics -> settings.yaml user_focus_topics
+        if "focus_topics" in payload and payload["focus_topics"] is not None:
+            clean_topics = validate_focus_topics_list(payload["focus_topics"])
+            save_settings({"user_focus_topics": ", ".join(clean_topics)})
+
+        return load_custom_sources()

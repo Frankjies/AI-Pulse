@@ -16,7 +16,8 @@
   <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/FastAPI-Local%20Engine-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/SQLite-FTS5%20Vault-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite FTS5" />
-  <img src="https://img.shields.io/badge/Tests-100%2B%20Passing-3CC496?style=flat-square" alt="100+ Tests" />
+  <img src="https://img.shields.io/badge/Tests-135%20Passing-3CC496?style=flat-square" alt="135 Passing Tests" />
+  <img src="https://img.shields.io/badge/Version-v0.2.0-7C6AF6?style=flat-square" alt="v0.2.0" />
   <img src="https://img.shields.io/badge/License-MIT-E0B863?style=flat-square" alt="MIT License" />
 </p>
 
@@ -25,21 +26,23 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/daily-dark.png" alt="AI Pulse 今日雷达 — Obsidian Ink 暗夜墨黑主题" width="100%" />
+  <img src="docs/screenshots/demo.gif" alt="AI Pulse v0.2 10 秒全景演示 — 暗夜墨黑 / 暖纸期刊 / 中英瞬切 / 单卡深度拆解 / 牌组晨读 / 每周简报" width="100%" />
 </p>
 
 > **为什么做 AI Pulse？**
-> 每天的 AI 信息流同时存在两种痛点：只刷论文太枯燥，只刷社交平台又全是重复搬运和套壳营销号。**AI Pulse** 在你的本机静默并发抓取 7 大高质量信源，自动跨源归并同一项目的论文 / GitHub / Demo / 讨论，过滤套壳噪音，并以 **双轨制（硬核科研 × 创意整活）** 输出每日高信噪比精选与 **每周一 AI 复盘简报**。数据 100% 留在你本地的 SQLite 数据库中，支持 **零 API Key 开箱体验**，也可接入 Gemini / DeepSeek / OpenAI / OpenRouter / Ollama 解锁深度中文精评。
+> 每天的 AI 信息流同时存在两种痛点：只刷论文太枯燥，只刷社交平台又全是重复搬运和套壳营销号。**AI Pulse** 在你的本机静默并发抓取 7 大高质量信源，自动跨源归并同一项目的论文 / GitHub / Demo / 讨论，过滤套壳噪音，并以 **双轨制（硬核科研 × 创意整活）** 输出每日高信噪比精选与 **每周一 AI 复盘简报**。数据 100% 留在你本地的 SQLite 数据库中，支持 **零 API Key 开箱体验**，也可接入 Gemini / DeepSeek / OpenAI / OpenRouter / Ollama 解锁深度精评与单卡深度拆解。
 
 ---
 
 ## 界面一览 · Showcase
 
-| 全量精选卡片流 & 7 日增速曲线 | 每周一 AI 复盘简报（自动聚合 Top 10 里程碑） |
+| Obsidian Ink 暗夜墨黑 · 今日头版焦点 | 全量精选卡片流 & 7 日增速曲线 |
 | :---: | :---: |
-| <img src="docs/screenshots/feed-cards.png" alt="精选卡片流与真实缩略图" width="100%" /> | <img src="docs/screenshots/weekly-briefing.png" alt="每周 AI 复盘简报" width="100%" /> |
-| **5 分钟晨读牌组模式（`S` 收藏 · `X` 跳过 · `O` 开原链）** | **Warm Ivory Print 暖纸期刊主题（按 `T` 一键切换）** |
-| <img src="docs/screenshots/morning-deck.png" alt="5 分钟晨读牌组模式" width="100%" /> | <img src="docs/screenshots/warm-ivory.png" alt="Warm Ivory Print 暖纸印刷主题" width="100%" /> |
+| <img src="docs/screenshots/daily-dark.png" alt="AI Pulse 今日雷达 — Obsidian Ink 暗夜墨黑主题" width="100%" /> | <img src="docs/screenshots/feed-cards.png" alt="精选卡片流与真实缩略图" width="100%" /> |
+| **每周一 AI 复盘简报（自动聚合 Top 10 里程碑）** | **5 分钟晨读牌组模式（`S` 收藏 · `X` 跳过 · `O` 开原链）** |
+| <img src="docs/screenshots/weekly-briefing.png" alt="每周 AI 复盘简报" width="100%" /> | <img src="docs/screenshots/morning-deck.png" alt="5 分钟晨读牌组模式" width="100%" /> |
+| **Warm Ivory Print 暖纸期刊主题（按 `T` 一键切换）** | **原生英文模式 & 一键原地重译（`中 / EN`）** |
+| <img src="docs/screenshots/warm-ivory.png" alt="Warm Ivory Print 暖纸印刷主题" width="100%" /> | <img src="docs/screenshots/daily-en.png" alt="AI Pulse English Mode" width="100%" /> |
 
 ---
 
@@ -57,10 +60,16 @@
   - **零 Key 友好**：未填写任何 API Key 时自动平滑降级为本地规则摘要模式，首次打开即可直接抓取体验。
 - **5 分钟晨读牌组模式（Morning Triage Deck）**
   类似 Superhuman / Readwise 的单卡零干扰心流速刷：键盘 `J`/`K` 切换、`S` 收藏并下一张、`X` 标记已读跳过、`O` 新标签打开原链、`Enter` 展开深度拆解抽屉、`Ctrl+K` 全局命令面板、`T` 切换暗夜墨黑 / 暖纸期刊主题。
-- **每周一 AI 复盘简报（Weekly Briefing）**
-  每周一自动汇总过去 7 天高信噪比突破与创意整活，生成核心趋势洞察与 **Top 10 里程碑精选榜单**，并支持一键导出 UTF-8 Obsidian Markdown 周报与灵感库。
-- **本地优先与纵深安全加固**
-  全部抓取记录、个人收藏、复现状态与笔记均存储在本地 SQLite（支持 FTS5 秒级全文检索）；后端默认绑定 `127.0.0.1`、实施 `Host` 校验、媒体下载防 SSRF / 大小限制、前端严格 URL 与 HTML 转义，且密钥仅存于本地被 `.gitignore` 忽略的 `config/settings.yaml` 或环境变量中（详见 [SECURITY.md](SECURITY.md)）。
+- **单卡按需深度拆解（Single-Card Deep Dive）**
+  在详情抽屉一键触发实时原文拉取（GitHub README / arXiv 元数据 / 技术主页），结构化生成 **核心结论、技术架构拆解、关键创新点、局限与风险提示** 及 **可执行 Quick-Start 复现命令**，结果持久化缓存于本地 SQLite，并支持一键追加至个人笔记。
+- **瞬切双语界面（`中 / EN`）+ ~5 秒原地重译**
+  顶栏一键切换简体中文 / English 完整界面，点击 **「重译今日 (~5s)」** 即可在不重新抓取网页的前提下将当期精选卡片原地翻译至目标语言，100% 保留收藏、笔记、复现状态、评分与封面图。
+- **可视化自定义信源管理器（Custom Source Manager）**
+  在「信源监控台 & 设置」中直接增删与启停自定义 **RSS / Atom 订阅**、维护 **GitHub Watchlist 重点追踪仓库** 与 **个人关注主题词**，实时校验防 SSRF 与仓库格式，原子写回配置文件。
+- **内置每日定时自动同步 & 每周一 AI 复盘简报**
+  无需额外配置系统计划任务，应用常驻后台即按设定时间（默认 `07:30`）静默完成每日增量同步与每周一自动复盘；汇总过去 7 天高信噪比突破生成 **Top 10 里程碑精选榜单**，支持一键导出 UTF-8 Obsidian Markdown 周报与灵感库。
+- **本地优先、Windows DPAPI 密钥加密与应用内更新提醒**
+  全部抓取记录、个人收藏、复现状态与笔记均存储在本地 SQLite（支持 FTS5 秒级全文检索）；在 Windows 上自动使用系统级 **DPAPI（CurrentUser）** 加密本地 `config/settings.yaml` 中的 API Key 与 Token（零明文落盘），后端默认绑定 `127.0.0.1`、实施 `Host` / CSRF / SSRF 纵深校验，并内置轻量化 **应用内新版本提醒**（每 6 小时静默检查一次，离线自动跳过，详见 [SECURITY.md](SECURITY.md)）。
 
 ---
 
@@ -112,7 +121,7 @@ python -m venv .venv && .\.venv\Scripts\pip install -r requirements.txt
 
 ## 运行测试 · Testing
 
-项目包含覆盖采集流水线、跨源并查集、双轨评分、每周简报、API 端到端与安全模糊测试的 **100+ 项自动化测试**：
+项目包含覆盖采集流水线、跨源并查集、双轨评分、单卡深度拆解、原地双语重译、自定义信源、DPAPI 加密、每周简报与安全模糊测试的 **135 项自动化测试**：
 
 ```bash
 .\.venv\Scripts\python -m pytest -q
@@ -126,9 +135,10 @@ python -m venv .venv && .\.venv\Scripts\pip install -r requirements.txt
 - [x] 双轨（硬核科研 × 创意整活）四维评分与两段式省额度 LLM 漏斗
 - [x] 多服务商一键预设（Gemini / DeepSeek / OpenAI / OpenRouter / Ollama）与零 Key 降级
 - [x] 5 分钟晨读牌组模式、Obsidian Ink / Warm Ivory Print 双主题、`Ctrl+K` 命令面板
-- [x] 每周一 AI 复盘简报 + SQLite FTS5 本地灵感库与 Markdown 导出
-- [ ] 多语言 UI 切换（中文 / English 界面自由切换）
-- [ ] 社区贡献适配器插件机制与自定义 RSS / Subreddit 订阅管理
+- [x] 内置每日定时自动同步 & 每周一 AI 复盘简报 + SQLite FTS5 本地灵感库与 Markdown 导出
+- [x] 双语界面瞬切（`中 / EN`）+ ~5 秒当期卡片原地重译
+- [x] 单卡按需深度拆解（架构 + 风险 + 复现命令）与可视化自定义 RSS / GitHub Watchlist 管理器
+- [x] Windows DPAPI 本地密钥加密保护与应用内 Release 更新提醒
 - [ ] Tauri v2 跨平台原生轻量安装包（Windows / macOS / Linux）
 
 ---

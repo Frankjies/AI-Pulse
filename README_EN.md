@@ -16,7 +16,8 @@
   <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/FastAPI-Local%20Engine-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/SQLite-FTS5%20Vault-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite FTS5" />
-  <img src="https://img.shields.io/badge/Tests-100%2B%20Passing-3CC496?style=flat-square" alt="100+ Tests" />
+  <img src="https://img.shields.io/badge/Tests-135%20Passing-3CC496?style=flat-square" alt="135 Passing Tests" />
+  <img src="https://img.shields.io/badge/Version-v0.2.0-7C6AF6?style=flat-square" alt="v0.2.0" />
   <img src="https://img.shields.io/badge/License-MIT-E0B863?style=flat-square" alt="MIT License" />
 </p>
 
@@ -25,18 +26,20 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/daily-dark.png" alt="AI Pulse Daily Radar — Obsidian Ink Dark Theme" width="100%" />
+  <img src="docs/screenshots/demo.gif" alt="AI Pulse v0.2 10-Second Visual Tour — Obsidian Ink, Warm Ivory Print, Bilingual Switch, Single-Card Deep Dive, Morning Deck & Weekly Briefing" width="100%" />
 </p>
 
 > **Why AI Pulse?**
-> Keeping up with AI usually forces an ugly trade-off: reading raw paper dumps feels dry, while scrolling social feeds buries real breakthroughs under reposts and wrapper hype. **AI Pulse** runs locally on your machine, concurrently crawls 7 high-signal sources, merges duplicate mentions of the same project across arXiv / GitHub / Hugging Face / HN / Bluesky, filters low-effort slop, and delivers a balanced **Dual-Track Daily Radar** (Hardcore Research × Creative & Playable Builds) plus an automated **Monday Weekly Briefing**. Everything lives in your local SQLite database — try it immediately with **zero API keys**, or plug in Gemini, DeepSeek, OpenAI, OpenRouter, or local Ollama for rich editorial summaries.
+> Keeping up with AI usually forces an ugly trade-off: reading raw paper dumps feels dry, while scrolling social feeds buries real breakthroughs under reposts and wrapper hype. **AI Pulse** runs locally on your machine, concurrently crawls 7 high-signal sources, merges duplicate mentions of the same project across arXiv / GitHub / Hugging Face / HN / Bluesky, filters low-effort slop, and delivers a balanced **Dual-Track Daily Radar** (Hardcore Research × Creative & Playable Builds) plus an automated **Monday Weekly Briefing**. Everything lives in your local SQLite database — try it immediately with **zero API keys**, or plug in Gemini, DeepSeek, OpenAI, OpenRouter, or local Ollama for rich editorial summaries and on-demand single-card Deep Dives.
 
 ---
 
 ## Showcase
 
-| Curated Signal Grid & 7-Day Star Sparklines | Automated Monday Weekly AI Briefing |
+| Native English Mode & Instant In-Place Retranslate | Obsidian Ink Dark — Daily Signal Hero |
 | :---: | :---: |
+| <img src="docs/screenshots/daily-en.png" alt="AI Pulse Daily Radar — Native English Mode" width="100%" /> | <img src="docs/screenshots/daily-dark.png" alt="AI Pulse Daily Radar — Obsidian Ink Dark Theme" width="100%" /> |
+| **Curated Signal Grid & 7-Day Star Sparklines** | **Automated Monday Weekly AI Briefing** |
 | <img src="docs/screenshots/feed-cards.png" alt="Curated Signal Cards with Cached Thumbnails" width="100%" /> | <img src="docs/screenshots/weekly-briefing.png" alt="Weekly AI Briefing View" width="100%" /> |
 | **5-Min Morning Triage Deck (`S` Save · `X` Skip · `O` Open)** | **Warm Ivory Print Editorial Light Theme (Press `T`)** |
 | <img src="docs/screenshots/morning-deck.png" alt="5-Minute Morning Triage Deck" width="100%" /> | <img src="docs/screenshots/warm-ivory.png" alt="Warm Ivory Print Light Theme" width="100%" /> |
@@ -57,10 +60,16 @@
   - **Zero-Key Fallback**: works out of the box using deterministic local rule summaries when no API key is configured.
 - **5-Minute Morning Triage Deck & Keyboard-First UX**
   Burn through your morning radar distraction-free: `J`/`K` navigate, `S` bookmark & advance, `X` mark read & skip, `O` open source link, `Enter` open the spring slide-over Inspector Drawer, `Ctrl+K` global Command Palette, and `T` instant toggle between *Obsidian Ink* and *Warm Ivory Print*.
-- **Monday Weekly AI Briefing & Obsidian Vault Export**
-  Automatically compiles the past 7 days into key trend insights and a **Top 10 Milestones** edition every Monday, with one-click UTF-8 Markdown export for both the Weekly Briefing and your local **SQLite FTS5 Inspiration Vault**.
-- **Local-First Privacy & Security Hardening**
-  Binds to `127.0.0.1` by default, enforces Host header validation, protects thumbnail downloads against SSRF and oversized responses, strictly validates external URLs and escapes rendered content in the UI, and keeps secrets strictly inside your local git-ignored `config/settings.yaml` or environment variables (see [SECURITY.md](SECURITY.md)).
+- **Single-Card On-Demand Deep Dive (Architecture + Limitations + Repro Commands)**
+  Trigger a live, SSRF-guarded fetch of a project's GitHub README, arXiv metadata, or homepage right inside the Inspector Drawer to synthesize a structured **Executive Verdict, Core Architecture Breakdown, Key Innovations, Limitations & Risks**, and runnable **Quick-Start Commands** — cached locally in SQLite with one-click append to your personal notes.
+- **Instant Bilingual UI (`中 / EN`) + ~5s In-Place Retranslate**
+  Switch the entire workspace between English and Simplified Chinese in one click, and hit **Re-translate (~5s)** to translate today's curated cards in place without re-scraping the web — preserving 100% of bookmarks, notes, reproduction status, scores, and cached thumbnails.
+- **Visual Custom Source Manager (RSS, GitHub Watchlist, Focus Topics)**
+  Add, toggle, and organize custom **RSS / Atom feeds**, **GitHub Watchlist repositories**, and **Focus Topics** visually inside *Source Monitor & Settings*, backed by strict SSRF/slug validation and atomic YAML persistence.
+- **Built-In Daily Auto-Sync Scheduler & Monday Weekly Briefing**
+  A lightweight background scheduler automatically triggers your daily sync at your configured `schedule_time` (default `07:30`) and compiles the past 7 days into a **Monday Weekly AI Briefing** with **Top 10 Milestones** and one-click UTF-8 Obsidian Markdown export.
+- **Windows DPAPI Local Key Encryption & In-App Update Notifications**
+  Binds strictly to `127.0.0.1`, enforces Host/CSRF/SSRF guards, automatically encrypts saved API keys & tokens at rest on Windows via **DPAPI (`CurrentUser`)** (zero plaintext secrets on disk), and checks GitHub Releases every 6 hours for subtle in-app update notifications with graceful offline fallback (see [SECURITY.md](SECURITY.md)).
 
 ---
 
@@ -108,7 +117,7 @@ Everything can be configured visually inside **Source Monitor & Settings** (with
 
 ## Running Tests
 
-AI Pulse ships with **100+ automated tests** covering ingestion, Union-Find canonicalization, dual-track scoring, weekly briefings, end-to-end API routes, and security/fuzzing checks:
+AI Pulse ships with **135 automated tests** covering ingestion, Union-Find canonicalization, dual-track scoring, on-demand Deep Dive, instant retranslation, custom sources, DPAPI key encryption, weekly briefings, and security/fuzzing checks:
 
 ```bash
 python -m pytest -q
@@ -122,9 +131,10 @@ python -m pytest -q
 - [x] Dual-track scoring engine & two-pass quota-saving LLM funnel
 - [x] One-click multi-provider presets (Gemini / DeepSeek / OpenAI / OpenRouter / Ollama) & zero-key fallback
 - [x] 5-minute Morning Triage Deck, dual editorial themes, `Ctrl+K` Command Palette
-- [x] Automated Monday Weekly Briefing + SQLite FTS5 Vault & Obsidian Markdown export
-- [ ] Bilingual UI switcher (English / Chinese in-app toggle)
-- [ ] Pluggable community adapters & custom RSS / Subreddit feed manager
+- [x] Built-in daily auto-sync scheduler, Monday Weekly Briefing & SQLite FTS5 Vault + Markdown export
+- [x] Instant bilingual UI (`中 / EN`) + ~5s in-place edition retranslation
+- [x] Single-card on-demand Deep Dive & visual custom RSS / GitHub Watchlist manager
+- [x] Windows DPAPI local key encryption & in-app GitHub Release update checks
 - [ ] Native Tauri v2 cross-platform installers (Windows / macOS / Linux)
 
 ---

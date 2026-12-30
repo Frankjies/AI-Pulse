@@ -25,6 +25,94 @@ from backend.storage.repository import Repository, today_date_str
 
 logger = logging.getLogger("ai_pulse.ingest.github")
 
+GITHUB_HTML_CACHE_MAX_ENTRIES = 250
+_GITHUB_REPO_URL_RE = re.compile(r"github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", re.IGNORECASE)
+
+
+def normalize_github_repo_key(repo_or_url: str, repo_name: str | None = None) -> str:
+    """Normalize a GitHub 'owner/repo' string or URL into lowercase 'owner/repo'."""
+    if repo_name is not None:
+        owner = str(repo_or_url or "").strip().strip("/")
+        name = str(repo_name or "").strip().strip("/").removesuffix(".git")
+        if owner and name:
+            return f"{owner.lower()}/{name.lower()}"
+        return ""
+    raw = str(repo_or_url or "").strip()
+    if not raw:
+        return ""
+    m = _GITHUB_REPO_URL_RE.search(raw)
+    if m:
+        owner, name = m.group(1), m.group(2).removesuffix(".git")
+        return f"{owner.lower()}/{name.lower()}"
+    parts = [p for p in raw.strip("/").split("/") if p]
+    if len(parts) >= 2:
+        return f"{parts[0].lower()}/{parts[1].removesuffix('.git').lower()}"
+    return raw.lower()
+
+
+def normalize_github_url(url: str) -> str:
+    """Normalize a GitHub page URL to lowercase without trailing slash or fragment."""
+    cleaned = str(url or "").strip().split("#", 1)[0].rstrip("/")
+    return cleaned.lower()
+
+
+def lookup_github_html(
+    html_cache: dict[str, str] | None,
+    *,
+    repo_key: str = "",
+    url: str = "",
+) -> str | None:
+    """Return cached GitHub HTML by normalized 'owner/repo' key or URL, or None on miss."""
+    if not html_cache:
+        return None
+    norm_key = normalize_github_repo_key(repo_key or url)
+    if norm_key:
+        hit = html_cache.get(norm_key)
+        if hit is not None:
+            return hit
+        canonical_url_key = f"https://github.com/{norm_key}"
+        hit = html_cache.get(canonical_url_key)
+        if hit is not None:
+            return hit
+    if url:
+        norm_url = normalize_github_url(url)
+        if norm_url:
+            return html_cache.get(norm_url)
+    return None
+
+
+def cache_github_html(
+    html_cache: dict[str, str] | None,
+    *,
+    repo_key: str = "",
+    url: str = "",
+    html: str = "",
+    max_entries: int = GITHUB_HTML_CACHE_MAX_ENTRIES,
+) -> None:
+    """Store fetched GitHub HTML under normalized 'owner/repo' and URL keys with a size cap."""
+    if html_cache is None or not html:
+        return
+    keys: list[str] = []
+    norm_key = normalize_github_repo_key(repo_key or url)
+    if norm_key:
+        keys.append(norm_key)
+        keys.append(f"https://github.com/{norm_key}")
+    if url:
+        norm_url = normalize_github_url(url)
+        if norm_url and norm_url not in keys:
+            keys.append(norm_url)
+
+    cap = max(2, int(max_entries))
+    for k in keys:
+        if k not in html_cache:
+            while len(html_cache) >= cap:
+                try:
+                    oldest_key = next(iter(html_cache))
+                    del html_cache[oldest_key]
+                except StopIteration:
+                    break
+        html_cache[k] = html
+
 SLOP_NAME_PATTERNS = (
     "awesome-",
     "-awesome",
@@ -131,9 +219,15 @@ class GitHubAdapter(BaseAdapter):
     adapter_key = "github"
     display_name = "GitHub 飙升与 Trending"
 
-    def __init__(self, settings: AppSettings, repo: Repository | None = None) -> None:
+    def __init__(
+        self,
+        settings: AppSettings,
+        repo: Repository | None = None,
+        html_cache: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(settings)
         self.repo = repo or Repository()
+        self.html_cache = html_cache
 
     def _github_headers(self) -> dict[str, str]:
         headers = {
@@ -291,18 +385,30 @@ class GitHubAdapter(BaseAdapter):
         self,
         client: httpx.AsyncClient,
         full_name: str,
+        html_cache: dict[str, str] | None = None,
     ) -> str | None:
         """Fetch og:image social preview or first clean README image (5s timeout, non-blocking)."""
         slug = f"gh_{full_name.replace('/', '_')}"
+        repo_url = f"https://github.com/{full_name}"
+        active_cache = html_cache if html_cache is not None else self.html_cache
         try:
-            resp = await client.get(
-                f"https://github.com/{full_name}",
-                timeout=5.0,
-                headers={"Accept": "text/html"},
-            )
-            if resp.status_code != 200:
-                return None
-            soup = BeautifulSoup(resp.text, "html.parser")
+            html_text = lookup_github_html(active_cache, repo_key=full_name, url=repo_url)
+            if html_text is None:
+                resp = await client.get(
+                    repo_url,
+                    timeout=5.0,
+                    headers={"Accept": "text/html"},
+                )
+                if resp.status_code != 200:
+                    return None
+                html_text = resp.text
+                cache_github_html(
+                    active_cache,
+                    repo_key=full_name,
+                    url=repo_url,
+                    html=html_text,
+                )
+            soup = BeautifulSoup(html_text, "html.parser")
             og = soup.find("meta", property="og:image")
             candidates: list[str] = []
             if og and og.get("content"):
@@ -347,7 +453,8 @@ class GitHubAdapter(BaseAdapter):
             return None
         return None
 
-    async def fetch(self) -> list[RawItem]:
+    async def fetch(self, html_cache: dict[str, str] | None = None) -> list[RawItem]:
+        active_cache = html_cache if html_cache is not None else self.html_cache
         now_utc = datetime.now(timezone.utc)
         today_str = today_date_str()
         seven_days_ago = (now_utc - timedelta(days=7)).strftime("%Y-%m-%d")
@@ -483,7 +590,11 @@ class GitHubAdapter(BaseAdapter):
 
             async def _guarded_thumb(repo_dict: dict[str, Any]) -> tuple[str, str | None]:
                 async with sem:
-                    fname = await self._fetch_repo_thumbnail(client, repo_dict["full_name"])
+                    fname = await self._fetch_repo_thumbnail(
+                        client,
+                        repo_dict["full_name"],
+                        html_cache=active_cache,
+                    )
                     return repo_dict["full_name"].lower(), fname
 
             thumb_results = await asyncio.gather(

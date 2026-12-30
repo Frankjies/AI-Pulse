@@ -119,6 +119,16 @@ CREATE TABLE IF NOT EXISTS weekly_digests (
     generated_at      TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS item_deep_dives (
+    canonical_id TEXT NOT NULL,
+    lang TEXT NOT NULL DEFAULT 'zh',
+    content_json TEXT NOT NULL,
+    model_used TEXT DEFAULT '',
+    est_cost_cny REAL DEFAULT 0.0,
+    generated_at TEXT NOT NULL,
+    PRIMARY KEY (canonical_id, lang)
+);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS canonical_items_fts USING fts5(
     canonical_id UNINDEXED,
     primary_title,

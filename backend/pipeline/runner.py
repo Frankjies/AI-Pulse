@@ -20,7 +20,11 @@ from backend.config import LOCK_FILE_PATH, ensure_runtime_dirs, load_settings, r
 from backend.ingest.arxiv_hf_adapter import ArxivHFAdapter
 from backend.ingest.base import BaseAdapter, RawItem, build_async_client, download_thumbnail, is_safe_public_url
 from backend.ingest.community_adapter import CommunityAdapter
-from backend.ingest.github_adapter import GitHubAdapter
+from backend.ingest.github_adapter import (
+    GitHubAdapter,
+    cache_github_html,
+    lookup_github_html,
+)
 from backend.ingest.x_adapter import XSocialAdapter
 from backend.pipeline.canonicalizer import CanonicalEntity, canonicalize_items, expand_short_urls
 from backend.pipeline.scorer_stage1 import run_stage1_funnel
@@ -342,16 +346,58 @@ def _mmr_select_dual_track(
     return selected
 
 
+def _extract_github_image_candidates(html_text: str, slug: str) -> list[tuple[str, str]]:
+    """Parse custom social preview & clean README images from a GitHub repository HTML page."""
+    bad_img_words = (
+        "shields.io", "badge", "travis-ci", "codecov", "coveralls",
+        "star-history", "contrib.rocks", "avatars.githubusercontent",
+        "opengraph.githubassets.com", "github.githubassets.com",
+        "discord", "buymeacoffee", "ko-fi", "patreon", "sponsor",
+    )
+    candidates: list[tuple[str, str]] = []
+    soup = BeautifulSoup(html_text, "html.parser")
+    # (a) Custom uploaded social preview (NOT auto-generated opengraph.githubassets.com)
+    og = soup.find("meta", property="og:image")
+    if og and og.get("content"):
+        og_u = str(og["content"]).strip()
+        if "repository-images.githubusercontent.com" in og_u and is_safe_public_url(og_u):
+            candidates.append((og_u, slug))
+    # (b) Real README images/screenshots/diagrams
+    article = soup.find("article", class_=re.compile("markdown-body"))
+    if article:
+        for img in article.find_all("img", limit=18):
+            src = str(img.get("data-canonical-src") or img.get("src") or "").strip()
+            if not src:
+                continue
+            if src.startswith("/"):
+                src = f"https://github.com{src}"
+            low_src = src.lower()
+            if not low_src.startswith("http") or low_src.endswith(".svg"):
+                continue
+            if any(bw in low_src for bw in bad_img_words):
+                continue
+            if not is_safe_public_url(src):
+                continue
+            # Skip tiny icons via explicit width/height attributes
+            w_attr = str(img.get("width") or "").replace("px", "").strip()
+            if w_attr.isdigit() and int(w_attr) < 140:
+                continue
+            candidates.append((src, slug))
+            if len(candidates) >= 4:
+                break
+    return candidates
+
+
 async def hydrate_selected_thumbnails(
     selected: list[CanonicalEntity],
     settings: AppSettings,
+    html_cache: dict[str, str] | None = None,
 ) -> int:
     """
     Post-selection real thumbnail hydrator for the final Top N winning items:
-      1. GitHub repo -> og:image / official opengraph.githubassets.com card
-      2. arXiv / HF Paper -> Hugging Face official paper cover thumbnail
-      3. HF Space -> Hugging Face official Space social thumbnail
-      4. Web / Blog / Demo -> page <meta property="og:image">
+      1. GitHub repo -> custom social preview / clean README screenshot (checks per-run html_cache first!)
+      2. HF Space -> Hugging Face official Space social thumbnail
+      3. Web / Blog / Demo -> page <meta property="og:image">
     Runs concurrently on only the ~16 winning items (~2s total).
     """
     targets = [e for e in selected if not e.media_thumb_path]
@@ -360,11 +406,12 @@ async def hydrate_selected_thumbnails(
 
     sem = asyncio.Semaphore(6)
     hydrated = 0
+    cache_hits = 0
 
     async with build_async_client(settings, timeout=8.0) as client:
 
         async def _hydrate_one(ent: CanonicalEntity) -> None:
-            nonlocal hydrated
+            nonlocal hydrated, cache_hits
             async with sem:
                 links = ent.links or {}
                 candidates: list[tuple[str, str]] = []  # (image_url, slug)
@@ -376,45 +423,24 @@ async def hydrate_selected_thumbnails(
                 if m_gh:
                     owner, repo_name = m_gh.group(1), m_gh.group(2).removesuffix(".git")
                     slug = f"gh_{owner}_{repo_name}"
-                    bad_img_words = (
-                        "shields.io", "badge", "travis-ci", "codecov", "coveralls",
-                        "star-history", "contrib.rocks", "avatars.githubusercontent",
-                        "opengraph.githubassets.com", "github.githubassets.com",
-                        "discord", "buymeacoffee", "ko-fi", "patreon", "sponsor",
-                    )
+                    repo_key = f"{owner}/{repo_name}"
+                    page_url = f"https://github.com/{repo_key}"
                     try:
-                        r = await client.get(f"https://github.com/{owner}/{repo_name}", timeout=6.0)
-                        if r.status_code == 200:
-                            soup = BeautifulSoup(r.text, "html.parser")
-                            # (a) Custom uploaded social preview (NOT auto-generated opengraph.githubassets.com)
-                            og = soup.find("meta", property="og:image")
-                            if og and og.get("content"):
-                                og_u = str(og["content"]).strip()
-                                if "repository-images.githubusercontent.com" in og_u and is_safe_public_url(og_u):
-                                    candidates.append((og_u, slug))
-                            # (b) Real README images/screenshots/diagrams
-                            article = soup.find("article", class_=re.compile("markdown-body"))
-                            if article:
-                                for img in article.find_all("img", limit=18):
-                                    src = str(img.get("data-canonical-src") or img.get("src") or "").strip()
-                                    if not src:
-                                        continue
-                                    if src.startswith("/"):
-                                        src = f"https://github.com{src}"
-                                    low_src = src.lower()
-                                    if not low_src.startswith("http") or low_src.endswith(".svg"):
-                                        continue
-                                    if any(bw in low_src for bw in bad_img_words):
-                                        continue
-                                    if not is_safe_public_url(src):
-                                        continue
-                                    # Skip tiny icons via explicit width/height attributes
-                                    w_attr = str(img.get("width") or "").replace("px", "").strip()
-                                    if w_attr.isdigit() and int(w_attr) < 140:
-                                        continue
-                                    candidates.append((src, slug))
-                                    if len(candidates) >= 4:
-                                        break
+                        html_text = lookup_github_html(html_cache, repo_key=repo_key, url=page_url)
+                        if html_text is not None:
+                            cache_hits += 1
+                        else:
+                            r = await client.get(page_url, timeout=6.0)
+                            if r.status_code == 200:
+                                html_text = r.text
+                                cache_github_html(
+                                    html_cache,
+                                    repo_key=repo_key,
+                                    url=page_url,
+                                    html=html_text,
+                                )
+                        if html_text:
+                            candidates.extend(_extract_github_image_candidates(html_text, slug))
                     except Exception:
                         pass
 
@@ -486,7 +512,12 @@ async def hydrate_selected_thumbnails(
 
         await asyncio.gather(*(_hydrate_one(e) for e in targets), return_exceptions=True)
 
-    logger.info("Post-selection thumbnail hydration: %d/%d winners hydrated", hydrated, len(targets))
+    logger.info(
+        "Post-selection thumbnail hydration: %d/%d winners hydrated (github_html_cache hits=%d)",
+        hydrated,
+        len(targets),
+        cache_hits,
+    )
     return hydrated
 
 
@@ -560,11 +591,15 @@ async def run_daily_pipeline(
     else:
         llm_label = "Local Heuristic Evaluator" if is_en else "本地智能精评"
     sync_tracker.start(run_id, llm_label, output_language=output_lang)
+    github_html_cache: dict[str, str] = {}
 
     try:
         # Step 1: Parallel fault-isolated ingestion adapters
+        gh_adapter = GitHubAdapter(settings, repo=repo)
+        if hasattr(gh_adapter, "html_cache"):
+            gh_adapter.html_cache = github_html_cache
         adapters: list[BaseAdapter] = [
-            GitHubAdapter(settings, repo=repo),
+            gh_adapter,
             ArxivHFAdapter(settings),
             CommunityAdapter(settings),
             XSocialAdapter(settings),
@@ -725,7 +760,7 @@ async def run_daily_pipeline(
             ),
             progress=94,
         )
-        await hydrate_selected_thumbnails(selected, settings=settings)
+        await hydrate_selected_thumbnails(selected, settings=settings, html_cache=github_html_cache)
 
         # Persist all Stage-2 evaluated candidates (marking selected Top N with is_selected=1)
         storage_rows = [
@@ -826,6 +861,7 @@ async def run_daily_pipeline(
         )
         raise
     finally:
+        github_html_cache.clear()
         file_lock.release()
 
 

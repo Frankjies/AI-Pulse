@@ -3645,6 +3645,617 @@
     }
 
     /* =========================================================================
+       V0.2 EDITORIAL ADDITIONS:
+       UPDATE BADGE, RETRANSLATE CTA, DPAPI SHIELD, DEEP DIVE & CUSTOM SOURCES
+    ========================================================================= */
+    .update-badge-link {
+      margin-top: 10px;
+      padding: 7px 11px;
+      border-radius: 9px;
+      border: 1px solid rgba(var(--accent-breakout-rgb), 0.36);
+      background: rgba(var(--accent-breakout-rgb), 0.09);
+      color: var(--accent-breakout);
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      width: 100%;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s var(--ease-out);
+    }
+
+    .update-badge-link:hover {
+      background: rgba(var(--accent-breakout-rgb), 0.16);
+      border-color: rgba(var(--accent-breakout-rgb), 0.62);
+      transform: translateY(-1px);
+    }
+
+    .update-badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-breakout);
+      flex-shrink: 0;
+      box-shadow: 0 0 0 0 rgba(var(--accent-breakout-rgb), 0.5);
+      animation: pulseDot 2.4s infinite;
+    }
+
+    .retranslate-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s var(--ease-out);
+    }
+
+    .retranslate-btn:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      color: var(--ink);
+      background: var(--surface-elevated);
+    }
+
+    .retranslate-btn:disabled {
+      opacity: 0.58;
+      cursor: not-allowed;
+    }
+
+    .retranslate-btn.is-mismatched {
+      border-color: rgba(var(--accent-hybrid-rgb), 0.58);
+      background: rgba(var(--accent-hybrid-rgb), 0.13);
+      color: var(--accent-hybrid);
+      font-weight: 600;
+      box-shadow: 0 0 0 1px rgba(var(--accent-hybrid-rgb), 0.18), 0 4px 16px rgba(var(--accent-hybrid-rgb), 0.14);
+    }
+
+    .retranslate-btn.is-mismatched:hover:not(:disabled) {
+      background: rgba(var(--accent-hybrid-rgb), 0.22);
+      border-color: rgba(var(--accent-hybrid-rgb), 0.8);
+      color: var(--ink);
+      transform: translateY(-1px);
+    }
+
+    .dpapi-shield-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 99px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--accent-breakout);
+      background: rgba(var(--accent-breakout-rgb), 0.11);
+      border: 1px solid rgba(var(--accent-breakout-rgb), 0.34);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .panel-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Single-Card Deep Dive Panel inside Inspector Drawer */
+    .drawer-deep-dive-card {
+      padding: 16px;
+      border-radius: 13px;
+      background:
+        radial-gradient(360px circle at 100% 0%, rgba(var(--accent-algo-rgb), 0.08), transparent 62%),
+        var(--surface-elevated);
+      border: 1px solid rgba(var(--accent-algo-rgb), 0.28);
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    html[data-theme="light"] .drawer-deep-dive-card {
+      background:
+        radial-gradient(360px circle at 100% 0%, rgba(var(--accent-algo-rgb), 0.065), transparent 62%),
+        var(--surface-elevated);
+      border-color: rgba(var(--accent-algo-rgb), 0.25);
+    }
+
+    .dd-idle-box {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .dd-idle-desc {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      line-height: 1.62;
+    }
+
+    .dd-loading-box {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 4px 0;
+    }
+
+    .dd-loading-head {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .dd-loading-sub {
+      font-size: 11.5px;
+      color: var(--ink-3);
+    }
+
+    .dd-verdict {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(var(--accent-algo-rgb), 0.09);
+      border: 1px solid rgba(var(--accent-algo-rgb), 0.26);
+      border-left: 3px solid var(--accent-algo);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .dd-verdict-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-algo);
+    }
+
+    .dd-verdict-text {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.56;
+    }
+
+    .dd-meta-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .dd-meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-2);
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .dd-meta-pill.is-cost {
+      color: var(--accent-breakout);
+      border-color: rgba(var(--accent-breakout-rgb), 0.3);
+      background: rgba(var(--accent-breakout-rgb), 0.08);
+    }
+
+    .dd-recommended-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--accent-hybrid);
+      background: rgba(var(--accent-hybrid-rgb), 0.1);
+      border: 1px solid rgba(var(--accent-hybrid-rgb), 0.28);
+      align-self: flex-start;
+    }
+
+    .dd-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .dd-block-label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .dd-arch-text {
+      font-size: 13px;
+      color: var(--ink-2);
+      line-height: 1.66;
+    }
+
+    .dd-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .dd-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      line-height: 1.56;
+    }
+
+    .dd-list li::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      margin-top: 7px;
+      flex-shrink: 0;
+      background: var(--accent-breakout);
+    }
+
+    .dd-list.is-risks li::before {
+      background: var(--accent-creative);
+    }
+
+    .dd-cmd-box {
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    html[data-theme="light"] .dd-cmd-box {
+      background: #F0ECE2;
+      border-color: var(--border-strong);
+    }
+
+    .dd-cmd-pre {
+      margin: 0;
+      padding: 11px 13px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.6;
+      color: var(--ink);
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .dd-actions-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    /* Custom Sources Manager Panel inside Settings View */
+    .custom-sources-card {
+      margin-top: 18px;
+      padding: 22px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .cs-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .cs-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .cs-status-pill {
+      font-size: 11.5px;
+      color: var(--ink-3);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .cs-status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-breakout);
+    }
+
+    .cs-status-dot.dirty {
+      background: var(--accent-creative);
+    }
+
+    .cs-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .cs-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .cs-section-title {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-2);
+    }
+
+    .cs-count-pill {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-3);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border-subtle);
+      padding: 1px 7px;
+      border-radius: 99px;
+    }
+
+    .cs-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .cs-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border-subtle);
+      transition: border-color 0.16s ease, opacity 0.16s ease;
+    }
+
+    .cs-row:hover {
+      border-color: var(--border-strong);
+    }
+
+    .cs-row.is-disabled {
+      opacity: 0.56;
+    }
+
+    .cs-row-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .cs-checkbox {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--accent-breakout);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .cs-row-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .cs-row-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .cs-row-url {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    a.cs-row-url:hover {
+      color: var(--accent-algo);
+      text-decoration: underline;
+    }
+
+    .cs-row-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .cs-track-pill {
+      display: inline-flex;
+      align-items: center;
+      height: 21px;
+      padding: 0 8px;
+      border-radius: 99px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .cs-track-pill.track-algorithmic {
+      color: var(--accent-algo);
+      background: rgba(var(--accent-algo-rgb), 0.12);
+      border: 1px solid rgba(var(--accent-algo-rgb), 0.28);
+    }
+
+    .cs-track-pill.track-creative {
+      color: var(--accent-creative);
+      background: rgba(var(--accent-creative-rgb), 0.12);
+      border: 1px solid rgba(var(--accent-creative-rgb), 0.28);
+    }
+
+    .cs-track-pill.track-hybrid {
+      color: var(--accent-hybrid);
+      background: rgba(var(--accent-hybrid-rgb), 0.12);
+      border: 1px solid rgba(var(--accent-hybrid-rgb), 0.28);
+    }
+
+    .cs-remove-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-3);
+      font-size: 14px;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .cs-remove-btn:hover {
+      color: var(--accent-creative);
+      background: rgba(var(--accent-creative-rgb), 0.12);
+      border-color: rgba(var(--accent-creative-rgb), 0.28);
+    }
+
+    .cs-add-row {
+      display: grid;
+      grid-template-columns: minmax(140px, 0.9fr) minmax(180px, 1.5fr) 132px auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .cs-add-row.topics-add {
+      grid-template-columns: minmax(200px, 1fr) auto;
+    }
+
+    .cs-select {
+      height: 38px;
+      padding: 0 26px 0 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--ink);
+      font-size: 12.5px;
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='%2387837A' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 8px center;
+    }
+
+    .cs-select:focus {
+      border-color: var(--accent-creative);
+      background-color: var(--surface-elevated);
+    }
+
+    .cs-select option {
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    .cs-topics-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      min-height: 30px;
+    }
+
+    .cs-topic-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 6px 0 10px;
+      border-radius: 99px;
+      background: rgba(var(--accent-hybrid-rgb), 0.1);
+      border: 1px solid rgba(var(--accent-hybrid-rgb), 0.3);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .cs-topic-chip button {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--ink-3);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    .cs-topic-chip button:hover {
+      background: rgba(var(--accent-creative-rgb), 0.18);
+      color: var(--accent-creative);
+    }
+
+    .cs-empty {
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px dashed var(--border);
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    /* =========================================================================
        ACCESSIBILITY: HONOR PREFERS-REDUCED-MOTION
     ========================================================================= */
     @media (prefers-reduced-motion: reduce) {
@@ -3764,6 +4375,9 @@
       .onboarding-steps-strip {
         grid-template-columns: 1fr;
       }
+      .cs-add-row {
+        grid-template-columns: 1fr;
+      }
     }
   </style>
 </head>
@@ -3868,6 +4482,13 @@
         </div>
       </div>
 
+      <a class="update-badge-link" id="updateBadgeLink" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">
+        <span style="display:inline-flex;align-items:center;gap:7px;min-width:0;">
+          <span class="update-badge-dot" aria-hidden="true"></span>
+          <span id="updateBadgeText"></span>
+        </span>
+      </a>
+
       <button class="sidebar-kbd-hint" id="kbdCheatTrigger" title="按 ? 查看全部快捷键 · Ctrl+K 打开命令面板" data-i18n-title="sidebar.kbdTitle">
         <span data-i18n="sidebar.kbdHint">快捷键 · ? · J/K · T</span>
         <span class="kbd">⌘K</span>
@@ -3911,6 +4532,10 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M7 21h10"/></svg>
             <span data-i18n="topbar.deckBtn">牌组晨读</span>
             <span class="tabular" id="topDeckBadge" style="font-size: 11px; opacity: 0.9;">0</span>
+          </button>
+          <button class="retranslate-btn" id="btnRetranslateDigest" style="display: none;" title="约 5 秒原地重译今日已精选卡片，无需重新抓取" data-i18n-title="retranslate.title">
+            <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
+            <span id="btnRetranslateDigestLabel" data-i18n="retranslate.btn">重译今日 (~5s)</span>
           </button>
           <button class="btn-ghost" id="topSyncBtn" title="立即从真实多源抓取今日 AI 信号" data-i18n-title="topbar.syncTitle">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
@@ -4407,7 +5032,13 @@
             <!-- Panel A: LLM Engine + API Keys + Proxy -->
             <div class="console-panel" id="llmConfigPanel">
               <div>
-                <div class="panel-title" data-i18n="settings.llmPanelTitle">LLM 精评引擎配置</div>
+                <div class="panel-title-row">
+                  <div class="panel-title" data-i18n="settings.llmPanelTitle">LLM 精评引擎配置</div>
+                  <span class="dpapi-shield-badge" id="dpapiShieldBadge" style="display: none;" title="所有本地保存的 API Key 均已通过当前 Windows 用户绑定的 DPAPI 密钥加密存储" data-i18n-title="settings.dpapiTitle">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                    <span data-i18n="settings.dpapiBadge">Windows DPAPI 本地加密保护</span>
+                  </span>
+                </div>
                 <div class="panel-sub" data-i18n="settings.llmPanelSub">默认使用 Google Gemini 2.5 Flash，免费额度即可覆盖每日双轨结构化中文精评；也支持切换任意 OpenAI 兼容端点。</div>
               </div>
 
@@ -4595,7 +5226,7 @@
                 <div class="form-field">
                   <label class="form-label-row" for="settingScheduleTime" data-i18n="settings.scheduleTimeLabel">每日定时抓取时间</label>
                   <input type="time" id="settingScheduleTime" class="editorial-input tabular" value="07:30" />
-                  <div class="form-hint" data-i18n="settings.scheduleTimeHint">默认每日 07:30 静默同步</div>
+                  <div class="form-hint" data-i18n="settings.scheduleTimeHint">托盘常驻时每天到点自动抓取并通知，无需手动配置计划任务</div>
                 </div>
               </div>
 
@@ -4668,6 +5299,77 @@
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
                 <span data-i18n="settings.saveBtn">保存配置</span>
               </button>
+            </div>
+          </div>
+
+          <!-- Custom Source Manager Panel (RSS Feeds, GitHub Watchlist, Focus Topics) -->
+          <div class="custom-sources-card" id="customSourcesCard">
+            <div class="cs-header">
+              <div>
+                <div class="panel-title" data-i18n="customSources.title">自定义信源与关注列表</div>
+                <div class="panel-sub" data-i18n="customSources.sub">自由增删 RSS 订阅源、GitHub 重点追踪仓库与主动关注主题；保存后实时生效于后续多源抓取与排序。</div>
+              </div>
+              <div class="cs-header-actions">
+                <span class="cs-status-pill">
+                  <span class="cs-status-dot" id="customSourcesStatusDot"></span>
+                  <span id="customSourcesStatus" data-i18n="customSources.statusSynced">已与本地配置同步</span>
+                </span>
+                <button type="button" class="btn-primary" id="btnSaveCustomSources" style="height: 36px; padding: 0 16px;">
+                  <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                  <span id="btnSaveCustomSourcesLabel" data-i18n="customSources.saveBtn">保存自定义信源</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Subsection 1: Custom RSS Feeds -->
+            <div class="cs-section">
+              <div class="cs-section-head">
+                <span class="cs-section-title" data-i18n="customSources.rssHeading">自定义 RSS 订阅源</span>
+                <span class="cs-count-pill" id="csRssCount">0</span>
+              </div>
+              <div class="cs-list" id="customRssList"></div>
+              <div class="cs-add-row">
+                <input type="text" id="csRssNameInput" class="editorial-input" placeholder="信源名称（如 OpenAI Blog）" data-i18n-placeholder="customSources.rssNamePh" />
+                <input type="url" id="csRssUrlInput" class="editorial-input tabular" placeholder="https://example.com/feed.xml" data-i18n-placeholder="customSources.rssUrlPh" />
+                <select id="csRssTrackSelect" class="cs-select" aria-label="Track">
+                  <option value="algorithmic" data-i18n="customSources.trackAlgo">硬核科研</option>
+                  <option value="creative" data-i18n="customSources.trackCreative">创意应用</option>
+                  <option value="hybrid" data-i18n="customSources.trackHybrid">双轨跨界</option>
+                </select>
+                <button type="button" class="btn-ghost" id="btnAddCustomRss" style="height: 38px; padding: 0 14px;" data-i18n="customSources.addBtn">添加</button>
+              </div>
+            </div>
+
+            <!-- Subsection 2: GitHub Watchlist Repos -->
+            <div class="cs-section">
+              <div class="cs-section-head">
+                <span class="cs-section-title" data-i18n="customSources.ghHeading">GitHub 重点追踪仓库</span>
+                <span class="cs-count-pill" id="csGhCount">0</span>
+              </div>
+              <div class="cs-list" id="customGithubList"></div>
+              <div class="cs-add-row">
+                <input type="text" id="csGhRepoInput" class="editorial-input tabular" placeholder="owner/repo（如 vllm-project/vllm）" data-i18n-placeholder="customSources.ghRepoPh" />
+                <input type="text" id="csGhLabelInput" class="editorial-input" placeholder="备注标签（可选）" data-i18n-placeholder="customSources.ghLabelPh" />
+                <select id="csGhTrackSelect" class="cs-select" aria-label="Track">
+                  <option value="algorithmic" data-i18n="customSources.trackAlgo">硬核科研</option>
+                  <option value="creative" data-i18n="customSources.trackCreative">创意应用</option>
+                  <option value="hybrid" data-i18n="customSources.trackHybrid">双轨跨界</option>
+                </select>
+                <button type="button" class="btn-ghost" id="btnAddCustomGh" style="height: 38px; padding: 0 14px;" data-i18n="customSources.addBtn">添加</button>
+              </div>
+            </div>
+
+            <!-- Subsection 3: Focus Topics -->
+            <div class="cs-section">
+              <div class="cs-section-head">
+                <span class="cs-section-title" data-i18n="customSources.topicsHeading">主动关注主题（Focus Topics）</span>
+                <span class="cs-count-pill" id="csTopicsCount">0</span>
+              </div>
+              <div class="cs-topics-wrap" id="customTopicsList"></div>
+              <div class="cs-add-row topics-add">
+                <input type="text" id="csTopicInput" class="editorial-input" placeholder="输入关键词后回车或点击添加（如 Sparse Attention）" data-i18n-placeholder="customSources.topicPh" />
+                <button type="button" class="btn-ghost" id="btnAddCustomTopic" style="height: 38px; padding: 0 16px;" data-i18n="customSources.addBtn">添加</button>
+              </div>
             </div>
           </div>
         </section>
@@ -5116,7 +5818,9 @@
           'settings.dailyLimitMin': '10 条（极简）',
           'settings.dailyLimitMax': '24 条（深度）',
           'settings.scheduleTimeLabel': '每日定时抓取时间',
-          'settings.scheduleTimeHint': '默认每日 07:30 静默同步',
+          'settings.scheduleTimeHint': '托盘常驻时每天到点自动抓取并通知，无需手动配置计划任务',
+          'settings.dpapiBadge': 'Windows DPAPI 本地加密保护',
+          'settings.dpapiTitle': '所有本地保存的 API Key 均已通过当前 Windows 用户绑定的 DPAPI 密钥加密存储',
           'settings.llmPoolLabel': '大模型广度初筛池（Pass 1 → Pass 2 两段漏斗）',
           'settings.llmPoolHint': '开启 Gemini Key 后：先紧凑初筛 120 条（仅 ~12 次请求），再只对入围 Top 26 做深度中文精写，日均免费额度消耗 < 5%。',
           'settings.focusTopicsLabel': '主动关注方向（可选 · 严防信息茧房）',
@@ -5288,7 +5992,7 @@
           'toast.backendUnavailable': '无法连接后端 API，请确认 FastAPI 服务已启动',
           'toast.themeLight': '已切换至 Warm Ivory Print 暖纸印刷主题',
           'toast.themeDark': '已切换至 Obsidian Ink 暗夜墨黑主题',
-          'toast.langSwitched': '已切换为中文 — 点击「立即抓取」或「立即刷新本周简报」即可生成中文内容',
+          'toast.langSwitched': '已切换为中文 — 点击顶部「重译今日 (~5s)」即可立即原地翻译今日卡片',
           'toast.vaultExported': '已导出灵感档案 {file}',
           'toast.vaultCopied': '已复制全部灵感库 Markdown 内容',
           'toast.vaultEmpty': '灵感库为空，请先收藏至少 1 项信号',
@@ -5306,7 +6010,69 @@
           'toast.testFail': '连通失败：{err}',
           'toast.testFailHint': '请检查 Key / 模型 ID / 代理',
           'toast.testErr': '测试请求异常：{err}',
-          'toast.settingsReset': '已恢复为当前已保存的配置'
+          'toast.settingsReset': '已恢复为当前已保存的配置',
+
+          'sidebar.updateBadge': '新版本 v{ver} ↗',
+
+          'retranslate.btn': '重译今日 (~5s)',
+          'retranslate.runningBtn': '正在重译…',
+          'retranslate.title': '约 5 秒原地重译今日已精选卡片，无需重新抓取',
+          'retranslate.mismatchTitle': '检测到当前卡片语言与界面语言不一致，点击约 5 秒原地重译',
+          'cmd.retranslateTitle': '原地重译今日精选卡片 (~5s)',
+          'cmd.retranslateSub': '调用 POST /api/digest/retranslate 快速切换当前期号文案语言',
+          'toast.retranslateDone': '已完成原地重译，共更新 {n} 张卡片',
+          'toast.retranslateFail': '原地重译失败：{err}',
+
+          'deepDive.heading': '单卡深度拆解 · DEEP DIVE',
+          'deepDive.triggerBtn': '一键深度拆解',
+          'deepDive.regenerateBtn': '重新拆解',
+          'deepDive.saveNotesBtn': '追加到灵感笔记',
+          'deepDive.idleDesc': '实时拉取 GitHub README / arXiv 论文原文，生成架构拆解、核心创新点、局限风险与可执行快速上手命令（结果自动缓存至本地 SQLite）。',
+          'deepDive.loadingTitle': '正在拉取上下文并深度拆解…',
+          'deepDive.loadingSub': '正在解析 README / 论文结构与上手命令，通常需要 3–10 秒',
+          'deepDive.verdictLabel': '核心结论',
+          'deepDive.archLabel': '核心原理与架构拆解',
+          'deepDive.innovationsLabel': '核心创新点',
+          'deepDive.risksLabel': '局限性与落地风险',
+          'deepDive.commandsLabel': '快速上手 / 复现命令',
+          'deepDive.copyCmdsBtn': '一键复制',
+          'deepDive.recommendedLabel': '推荐受众',
+          'deepDive.cachedTag': '已缓存',
+          'deepDive.costFree': '本地免费',
+          'toast.deepDiveReady': '单卡深度拆解已生成',
+          'toast.deepDiveFail': '深度拆解失败：{err}',
+          'toast.deepDiveCopiedCmds': '已复制快速上手命令至剪贴板',
+          'toast.deepDiveSavedNotes': '已将深度拆解摘要追加至灵感笔记并保存',
+
+          'customSources.title': '自定义信源与关注列表',
+          'customSources.sub': '自由增删 RSS 订阅源、GitHub 重点追踪仓库与主动关注主题；保存后实时生效于后续多源抓取与排序。',
+          'customSources.saveBtn': '保存自定义信源',
+          'customSources.savingBtn': '正在保存…',
+          'customSources.statusSynced': '已与本地配置同步',
+          'customSources.statusDirty': '有未保存的信源更改',
+          'customSources.rssHeading': '自定义 RSS 订阅源',
+          'customSources.rssEmpty': '尚未配置 RSS 订阅源，可在下方直接添加。',
+          'customSources.rssNamePh': '信源名称（如 OpenAI Blog）',
+          'customSources.rssUrlPh': 'https://example.com/feed.xml',
+          'customSources.addBtn': '添加',
+          'customSources.removeTitle': '移除此项',
+          'customSources.enableTitle': '启用或停用此 RSS 订阅源',
+          'customSources.ghHeading': 'GitHub 重点追踪仓库',
+          'customSources.ghEmpty': '尚未添加重点追踪仓库，输入 owner/repo 即可添加。',
+          'customSources.ghRepoPh': 'owner/repo（如 vllm-project/vllm）',
+          'customSources.ghLabelPh': '备注标签（可选）',
+          'customSources.topicsHeading': '主动关注主题（Focus Topics）',
+          'customSources.topicsEmpty': '当前未限定主题，将保持全领域高信噪比广度发现。',
+          'customSources.topicPh': '输入关键词后回车或点击添加（如 Sparse Attention）',
+          'customSources.trackAlgo': '硬核科研',
+          'customSources.trackCreative': '创意应用',
+          'customSources.trackHybrid': '双轨跨界',
+          'toast.customSourcesLoadFail': '加载自定义信源失败：{err}',
+          'toast.customSourcesSaved': '自定义信源已验证并保存',
+          'toast.customSourcesSaveFail': '保存自定义信源失败：{err}',
+          'toast.customSourcesNeedRss': '请同时填写 RSS 名称与链接地址',
+          'toast.customSourcesNeedRepo': '请输入 owner/repo 格式的 GitHub 仓库',
+          'toast.customSourcesDup': '该条目已存在于列表中'
         },
         en: {
           'page.title': 'AI Pulse — Daily AI Signal Radar',
@@ -5650,7 +6416,9 @@
           'settings.dailyLimitMin': '10 (Compact)',
           'settings.dailyLimitMax': '24 (Deep)',
           'settings.scheduleTimeLabel': 'Daily Auto-Sync Time',
-          'settings.scheduleTimeHint': 'Defaults to 07:30 silent sync',
+          'settings.scheduleTimeHint': 'Auto-syncs daily at this time while in the system tray — no Task Scheduler needed',
+          'settings.dpapiBadge': 'Windows DPAPI Encrypted',
+          'settings.dpapiTitle': 'API keys saved on disk are encrypted with OS-level Windows DPAPI bound to your user account',
           'settings.llmPoolLabel': 'LLM Broad Screening Pool (Pass 1 → Pass 2 Funnel)',
           'settings.llmPoolHint': 'With an LLM key: compactly screens ~120 candidates first (~12 requests), then deep-synthesizes only the Top 26 — using <5% of free daily quota.',
           'settings.focusTopicsLabel': 'Focus Topics (Optional · Anti-Filter-Bubble)',
@@ -5822,7 +6590,7 @@
           'toast.backendUnavailable': 'Unable to reach backend API — verify FastAPI is running',
           'toast.themeLight': 'Switched to Warm Ivory Print theme',
           'toast.themeDark': 'Switched to Obsidian Ink theme',
-          'toast.langSwitched': 'Switched to English — click \'Sync Now\' or \'Refresh Weekly\' to curate content in English',
+          'toast.langSwitched': 'Switched to English — click "Re-translate (~5s)" in the top bar to translate today\'s cards instantly',
           'toast.vaultExported': 'Exported Idea Vault: {file}',
           'toast.vaultCopied': 'Copied all Idea Vault Markdown to clipboard',
           'toast.vaultEmpty': 'Idea Vault is empty — bookmark at least 1 signal first',
@@ -5840,7 +6608,69 @@
           'toast.testFail': 'Connection failed: {err}',
           'toast.testFailHint': 'Check API key, model ID, or proxy',
           'toast.testErr': 'Connection test error: {err}',
-          'toast.settingsReset': 'Restored saved settings'
+          'toast.settingsReset': 'Restored saved settings',
+
+          'sidebar.updateBadge': 'Update v{ver} ↗',
+
+          'retranslate.btn': 'Re-translate (~5s)',
+          'retranslate.runningBtn': 'Translating…',
+          'retranslate.title': 'Re-translate today\'s curated cards in ~5s without re-scraping',
+          'retranslate.mismatchTitle': 'Card language differs from UI language — click to re-translate in ~5s',
+          'cmd.retranslateTitle': 'Re-translate Today\'s Cards (~5s)',
+          'cmd.retranslateSub': 'Fast in-place card translation via POST /api/digest/retranslate',
+          'toast.retranslateDone': 'Re-translated {n} cards in place',
+          'toast.retranslateFail': 'Re-translation failed: {err}',
+
+          'deepDive.heading': 'ON-DEMAND DEEP DIVE',
+          'deepDive.triggerBtn': 'Deep Dive',
+          'deepDive.regenerateBtn': 'Regenerate',
+          'deepDive.saveNotesBtn': 'Save to Notes',
+          'deepDive.idleDesc': 'Fetches live GitHub README / arXiv context to synthesize architecture, key innovations, risks, and runnable quick-start commands (cached locally in SQLite).',
+          'deepDive.loadingTitle': 'Fetching context & running Deep Dive…',
+          'deepDive.loadingSub': 'Analyzing README / paper architecture & setup commands (usually 3–10s)',
+          'deepDive.verdictLabel': 'Executive Verdict',
+          'deepDive.archLabel': 'Core Architecture',
+          'deepDive.innovationsLabel': 'Key Innovations',
+          'deepDive.risksLabel': 'Limitations & Risks',
+          'deepDive.commandsLabel': 'Quick Start / Repro Commands',
+          'deepDive.copyCmdsBtn': 'Copy',
+          'deepDive.recommendedLabel': 'Recommended For',
+          'deepDive.cachedTag': 'Cached',
+          'deepDive.costFree': 'Free (Local)',
+          'toast.deepDiveReady': 'Deep Dive ready',
+          'toast.deepDiveFail': 'Deep Dive failed: {err}',
+          'toast.deepDiveCopiedCmds': 'Copied quick-start commands to clipboard',
+          'toast.deepDiveSavedNotes': 'Appended Deep Dive digest to notes & saved',
+
+          'customSources.title': 'Custom Sources & Watchlist',
+          'customSources.sub': 'Manage custom RSS feeds, GitHub watchlist repositories, and focus topics — applied immediately to future syncs.',
+          'customSources.saveBtn': 'Save Custom Sources',
+          'customSources.savingBtn': 'Saving…',
+          'customSources.statusSynced': 'Synced with local config',
+          'customSources.statusDirty': 'Unsaved source changes',
+          'customSources.rssHeading': 'Custom RSS Feeds',
+          'customSources.rssEmpty': 'No RSS feeds configured yet — add one below.',
+          'customSources.rssNamePh': 'Feed name (e.g. OpenAI Blog)',
+          'customSources.rssUrlPh': 'https://example.com/feed.xml',
+          'customSources.addBtn': 'Add',
+          'customSources.removeTitle': 'Remove item',
+          'customSources.enableTitle': 'Enable or disable this RSS feed',
+          'customSources.ghHeading': 'GitHub Watchlist Repos',
+          'customSources.ghEmpty': 'No watchlist repos yet — add an owner/repo below.',
+          'customSources.ghRepoPh': 'owner/repo (e.g. vllm-project/vllm)',
+          'customSources.ghLabelPh': 'Label (optional)',
+          'customSources.topicsHeading': 'Focus Topics',
+          'customSources.topicsEmpty': 'No focus topics set — keeping broad cross-domain discovery.',
+          'customSources.topicPh': 'Type a topic and press Enter (e.g. Sparse Attention)',
+          'customSources.trackAlgo': 'Algorithmic',
+          'customSources.trackCreative': 'Creative',
+          'customSources.trackHybrid': 'Hybrid',
+          'toast.customSourcesLoadFail': 'Failed to load custom sources: {err}',
+          'toast.customSourcesSaved': 'Custom sources validated & saved',
+          'toast.customSourcesSaveFail': 'Failed to save custom sources: {err}',
+          'toast.customSourcesNeedRss': 'Please enter both RSS feed name and URL',
+          'toast.customSourcesNeedRepo': 'Please enter a GitHub repo in owner/repo format',
+          'toast.customSourcesDup': 'This entry is already in the list'
         }
       };
 
@@ -5924,6 +6754,21 @@
         noteSaveTimers: new Map(),
         pendingNoteSaves: new Map(),
         vaultSearchTimer: null,
+
+        // v0.2 feature state
+        isRetranslating: false,
+        deepDiveCache: new Map(),
+        deepDiveReqSeq: 0,
+        deepDiveLoadingKey: null,
+        customSources: {
+          rss_feeds: [],
+          focus_topics: [],
+          github_watchlist: []
+        },
+        customSourcesLoaded: false,
+        customSourcesDirty: false,
+        isSavingCustomSources: false,
+        updateInfo: null,
 
         // Local working copy of editable settings
         draftSettings: {
@@ -6056,6 +6901,11 @@
           const xBadge = document.getElementById('xApiKeyStatusBadge');
           xBadge.classList.toggle('configured', Boolean(cfg.has_x_api_key));
           xBadge.textContent = cfg.has_x_api_key ? t('settings.configuredCheck') : t('settings.unconfigured');
+
+          const dpapiBadge = document.getElementById('dpapiShieldBadge');
+          if (dpapiBadge) {
+            dpapiBadge.style.display = cfg.dpapi_protected === true ? 'inline-flex' : 'none';
+          }
         }
         syncOpenaiPresetHighlight();
         updateQuotaUI(state.draftSettings.track_a_ratio, state.draftSettings.daily_limit);
@@ -6063,6 +6913,9 @@
         document.getElementById('llmPoolValLabel').textContent = t('settings.itemsUnit', { n: poolVal });
         renderXTierDetail();
         markSettingsDirty(state.settingsDirty);
+        if (state.customSourcesLoaded) {
+          renderCustomSourcesPanel();
+        }
       }
 
       function applyUiLanguage(lang, opts) {
@@ -6099,6 +6952,7 @@
           if (state.systemStatus) renderSystemStatus(state.systemStatus);
           if (state.syncStatus) renderSyncState(state.syncStatus);
           refreshSettingsTranslations();
+          renderUpdateBadge();
           if (state.cmdOpen) {
             renderCmdList(document.getElementById('cmdInput').value);
           }
@@ -6154,7 +7008,19 @@
           let detail = `HTTP ${res.status}`;
           try {
             const errJson = await res.json();
-            detail = errJson.detail || errJson.error || detail;
+            if (Array.isArray(errJson.detail)) {
+              detail = errJson.detail
+                .map(entry => {
+                  if (entry && typeof entry === 'object' && entry.msg) {
+                    return String(entry.msg).replace(/^Value error,\s*/i, '');
+                  }
+                  return String(entry || '');
+                })
+                .filter(Boolean)
+                .join('; ') || detail;
+            } else {
+              detail = errJson.detail || errJson.error || detail;
+            }
           } catch (e) {
             // fallback to status code
           }
@@ -7237,6 +8103,7 @@
         const isDismissed = sessionStorage.getItem(DISMISS_KEY_BANNER) === '1';
         const shouldShowHint = !isDismissed && !llmConfigured;
         document.getElementById('geminiHintBanner').classList.toggle('visible', shouldShowHint);
+        updateRetranslateButton();
       }
 
       /* =======================================================================
@@ -8384,6 +9251,15 @@
             </div>
           ` : ''}
 
+          <!-- On-Demand Single-Card Deep Dive Panel -->
+          <div id="drawerDeepDiveSection">
+            <div class="drawer-section-h">
+              <span>${escHtml(t('deepDive.heading'))}</span>
+              <span class="tabular" id="drawerDeepDiveLangTag" style="font-size:10px;color:var(--accent-algo);">${escHtml(state.lang.toUpperCase())}</span>
+            </div>
+            <div class="drawer-deep-dive-card" id="drawerDeepDiveBody"></div>
+          </div>
+
           <!-- Repro Difficulty & Persisted Status -->
           <div>
             <div class="drawer-section-h"><span>${escHtml(t('drawer.reproHeading'))}</span></div>
@@ -8474,6 +9350,7 @@
         }
 
         updateDrawerFooterButtons();
+        initDrawerDeepDive(item);
         backdrop.classList.add('open');
         drawer.classList.add('open');
 
@@ -8506,8 +9383,615 @@
           flushNoteSave(state.activeDrawerId);
         }
         state.activeDrawerId = null;
+        state.deepDiveReqSeq += 1;
         document.getElementById('drawerBackdrop').classList.remove('open');
         document.getElementById('inspectorDrawer').classList.remove('open');
+      }
+
+      /* =======================================================================
+         FEATURE #4: SINGLE-CARD DEEP DIVE PANEL (GET / POST /api/items/{id}/deep-dive)
+      ======================================================================= */
+      function getDeepDiveCacheKey(canonicalId, lang) {
+        return `${String(canonicalId || '')}::${lang === 'en' ? 'en' : 'zh'}`;
+      }
+
+      function formatDeepDiveCost(costVal) {
+        const c = Number(costVal || 0);
+        if (c <= 0) return t('deepDive.costFree');
+        if (c < 0.01) return `≈ ¥${c.toFixed(4)}`;
+        return `≈ ¥${c.toFixed(2)}`;
+      }
+
+      function buildDeepDiveNotesMarkdown(item, ddData) {
+        const c = (ddData && ddData.content) ? ddData.content : {};
+        const lines = [];
+        lines.push(`### Deep Dive (${String(ddData.lang || state.lang).toUpperCase()})`);
+        if (c.verdict) {
+          lines.push(`- **${t('deepDive.verdictLabel')}**: ${c.verdict}`);
+        }
+        if (c.recommended_for) {
+          lines.push(`- **${t('deepDive.recommendedLabel')}**: ${c.recommended_for}`);
+        }
+        if (c.core_architecture) {
+          lines.push(`\n**${t('deepDive.archLabel')}**\n${c.core_architecture}`);
+        }
+        const innovations = Array.isArray(c.key_innovations) ? c.key_innovations.filter(Boolean) : [];
+        if (innovations.length > 0) {
+          lines.push(`\n**${t('deepDive.innovationsLabel')}**`);
+          innovations.forEach(pt => lines.push(`- ${pt}`));
+        }
+        const risks = Array.isArray(c.limitations_and_risks) ? c.limitations_and_risks.filter(Boolean) : [];
+        if (risks.length > 0) {
+          lines.push(`\n**${t('deepDive.risksLabel')}**`);
+          risks.forEach(rk => lines.push(`- ${rk}`));
+        }
+        const cmds = Array.isArray(c.quick_start_commands) ? c.quick_start_commands.filter(Boolean) : [];
+        if (cmds.length > 0) {
+          lines.push(`\n**${t('deepDive.commandsLabel')}**\n\`\`\`bash\n${cmds.join('\n')}\n\`\`\``);
+        }
+        return lines.join('\n').trim();
+      }
+
+      function renderDrawerDeepDiveBody(item, ddData, isLoading) {
+        const container = document.getElementById('drawerDeepDiveBody');
+        if (!container || state.activeDrawerId !== item.canonical_id) return;
+
+        if (isLoading) {
+          container.innerHTML = `
+            <div class="dd-loading-box">
+              <div class="dd-loading-head">
+                <span class="live-dot syncing"></span>
+                <span>${escHtml(t('deepDive.loadingTitle'))}</span>
+              </div>
+              <div class="dd-loading-sub">${escHtml(t('deepDive.loadingSub'))}</div>
+              <div class="skeleton-block" style="height: 52px; border-radius: 9px;"></div>
+              <div class="skeleton-block" style="height: 76px; border-radius: 9px;"></div>
+            </div>
+          `;
+          return;
+        }
+
+        const content = ddData && ddData.content ? ddData.content : null;
+        if (!content) {
+          container.innerHTML = `
+            <div class="dd-idle-box">
+              <div class="dd-idle-desc">${escHtml(t('deepDive.idleDesc'))}</div>
+              <div>
+                <button type="button" class="btn-primary" id="btnDrawerDeepDive" style="height: 36px; padding: 0 15px;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7L12 3z"/></svg>
+                  <span>${escHtml(t('deepDive.triggerBtn'))}</span>
+                </button>
+              </div>
+            </div>
+          `;
+          const triggerBtn = document.getElementById('btnDrawerDeepDive');
+          if (triggerBtn) {
+            triggerBtn.addEventListener('click', () => runItemDeepDive(item, false));
+          }
+          return;
+        }
+
+        const modelLabel = String(ddData.model_used || 'LOCAL-FALLBACK').toUpperCase();
+        const costLabel = formatDeepDiveCost(ddData.est_cost_cny);
+        const innovations = Array.isArray(content.key_innovations) ? content.key_innovations.filter(Boolean) : [];
+        const risks = Array.isArray(content.limitations_and_risks) ? content.limitations_and_risks.filter(Boolean) : [];
+        const cmds = Array.isArray(content.quick_start_commands) ? content.quick_start_commands.filter(Boolean) : [];
+
+        container.innerHTML = `
+          ${content.verdict ? `
+            <div class="dd-verdict">
+              <span class="dd-verdict-label">${escHtml(t('deepDive.verdictLabel'))}</span>
+              <div class="dd-verdict-text">${escHtml(content.verdict)}</div>
+            </div>
+          ` : ''}
+
+          <div class="dd-meta-row">
+            <span class="dd-meta-pill">${escHtml(modelLabel)}</span>
+            <span class="dd-meta-pill is-cost">${escHtml(costLabel)}</span>
+            ${ddData.cached ? `<span class="dd-meta-pill">${escHtml(t('deepDive.cachedTag'))}</span>` : ''}
+            ${ddData.generated_at ? `<span class="dd-meta-pill">${escHtml(formatDateTimeShort(ddData.generated_at))}</span>` : ''}
+          </div>
+
+          ${content.recommended_for ? `
+            <div class="dd-recommended-pill">
+              <span style="font-family:var(--font-mono);font-size:10px;opacity:0.85;">${escHtml(t('deepDive.recommendedLabel'))}:</span>
+              <strong>${escHtml(content.recommended_for)}</strong>
+            </div>
+          ` : ''}
+
+          ${content.core_architecture ? `
+            <div class="dd-block">
+              <div class="dd-block-label"><span>${escHtml(t('deepDive.archLabel'))}</span></div>
+              <div class="dd-arch-text">${escHtml(content.core_architecture)}</div>
+            </div>
+          ` : ''}
+
+          ${innovations.length > 0 ? `
+            <div class="dd-block">
+              <div class="dd-block-label"><span>${escHtml(t('deepDive.innovationsLabel'))}</span></div>
+              <ul class="dd-list">
+                ${innovations.map(pt => `<li><span>${escHtml(pt)}</span></li>`).join('')}
+              </ul>
+            </div>
+          ` : ''}
+
+          ${risks.length > 0 ? `
+            <div class="dd-block">
+              <div class="dd-block-label"><span>${escHtml(t('deepDive.risksLabel'))}</span></div>
+              <ul class="dd-list is-risks">
+                ${risks.map(rk => `<li><span>${escHtml(rk)}</span></li>`).join('')}
+              </ul>
+            </div>
+          ` : ''}
+
+          ${cmds.length > 0 ? `
+            <div class="dd-block">
+              <div class="dd-block-label">
+                <span>${escHtml(t('deepDive.commandsLabel'))}</span>
+                <button type="button" class="btn-ghost" id="btnDeepDiveCopyCmds" style="height: 24px; padding: 0 9px; font-size: 11px;">
+                  ${escHtml(t('deepDive.copyCmdsBtn'))}
+                </button>
+              </div>
+              <div class="dd-cmd-box">
+                <pre class="dd-cmd-pre"><code>${escHtml(cmds.join('\n'))}</code></pre>
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="dd-actions-bar">
+            <button type="button" class="btn-primary" id="btnDeepDiveSaveNotes" style="height: 32px; padding: 0 12px; font-size: 12px;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+              <span>${escHtml(t('deepDive.saveNotesBtn'))}</span>
+            </button>
+            <button type="button" class="btn-ghost" id="btnDeepDiveRegenerate" style="height: 32px; padding: 0 11px; font-size: 12px;">
+              <svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+              <span>${escHtml(t('deepDive.regenerateBtn'))}</span>
+            </button>
+          </div>
+        `;
+
+        const copyBtn = document.getElementById('btnDeepDiveCopyCmds');
+        if (copyBtn) {
+          copyBtn.addEventListener('click', () => {
+            copyToClipboard(cmds.join('\n'), t('toast.deepDiveCopiedCmds'));
+          });
+        }
+
+        const saveNotesBtn = document.getElementById('btnDeepDiveSaveNotes');
+        if (saveNotesBtn) {
+          saveNotesBtn.addEventListener('click', () => {
+            const noteInput = document.getElementById('drawerNoteInput');
+            if (!noteInput) return;
+            const digestMd = buildDeepDiveNotesMarkdown(item, ddData);
+            const existing = noteInput.value.trim();
+            const nextVal = existing ? `${existing}\n\n${digestMd}` : digestMd;
+            noteInput.value = nextVal;
+            syncItemActionLocal(item.canonical_id, { user_note: nextVal });
+            state.pendingNoteSaves.set(item.canonical_id, nextVal);
+            flushNoteSave(item.canonical_id);
+            showToast(t('toast.deepDiveSavedNotes'));
+          });
+        }
+
+        const regenBtn = document.getElementById('btnDeepDiveRegenerate');
+        if (regenBtn) {
+          regenBtn.addEventListener('click', () => runItemDeepDive(item, true));
+        }
+      }
+
+      function initDrawerDeepDive(item) {
+        const reqLang = state.lang;
+        const cacheKey = getDeepDiveCacheKey(item.canonical_id, reqLang);
+        const cached = state.deepDiveCache.get(cacheKey);
+        if (cached && cached.content) {
+          renderDrawerDeepDiveBody(item, cached, false);
+          return;
+        }
+        if (state.deepDiveLoadingKey === cacheKey) {
+          renderDrawerDeepDiveBody(item, null, true);
+          return;
+        }
+        renderDrawerDeepDiveBody(item, null, false);
+
+        const reqSeq = ++state.deepDiveReqSeq;
+        apiFetch(`/api/items/${encodeURIComponent(item.canonical_id)}/deep-dive?lang=${encodeURIComponent(reqLang)}`)
+          .then(res => {
+            if (res && res.content) {
+              state.deepDiveCache.set(cacheKey, res);
+            }
+            if (state.activeDrawerId !== item.canonical_id || state.lang !== reqLang || state.deepDiveReqSeq !== reqSeq) {
+              return;
+            }
+            if (res && res.content) {
+              renderDrawerDeepDiveBody(item, res, false);
+            }
+          })
+          .catch(() => {
+            // Silent on lightweight cache probe
+          });
+      }
+
+      async function runItemDeepDive(item, force) {
+        const reqLang = state.lang;
+        const cacheKey = getDeepDiveCacheKey(item.canonical_id, reqLang);
+        if (state.deepDiveLoadingKey === cacheKey) return;
+
+        state.deepDiveLoadingKey = cacheKey;
+        const reqSeq = ++state.deepDiveReqSeq;
+        renderDrawerDeepDiveBody(item, null, true);
+
+        try {
+          const res = await apiFetch(`/api/items/${encodeURIComponent(item.canonical_id)}/deep-dive`, {
+            method: 'POST',
+            body: { lang: reqLang, force: Boolean(force) }
+          });
+          if (res && res.content) {
+            state.deepDiveCache.set(cacheKey, res);
+          }
+          if (state.activeDrawerId === item.canonical_id && state.lang === reqLang && state.deepDiveReqSeq === reqSeq) {
+            renderDrawerDeepDiveBody(item, res, false);
+          }
+          showToast(t('toast.deepDiveReady'));
+        } catch (err) {
+          if (state.activeDrawerId === item.canonical_id && state.lang === reqLang && state.deepDiveReqSeq === reqSeq) {
+            const prevCached = state.deepDiveCache.get(cacheKey) || null;
+            renderDrawerDeepDiveBody(item, prevCached, false);
+          }
+          showToast(t('toast.deepDiveFail', { err: err.message }), true);
+        } finally {
+          if (state.deepDiveLoadingKey === cacheKey) {
+            state.deepDiveLoadingKey = null;
+          }
+        }
+      }
+
+      /* =======================================================================
+         FEATURE #6: INSTANT ~5-SECOND RETRANSLATE TODAY BUTTON
+      ======================================================================= */
+      function detectDigestLangMismatch() {
+        if (!Array.isArray(state.items) || state.items.length === 0) return false;
+        const sampleText = state.items
+          .map(it => (it.one_liner || it.title_zh || ''))
+          .join(' ')
+          .replace(/\s+/g, '');
+        if (!sampleText) return false;
+        const cjkMatches = sampleText.match(/[\u4e00-\u9fff]/g);
+        const cjkRatio = (cjkMatches ? cjkMatches.length : 0) / sampleText.length;
+        if (state.lang === 'en') return cjkRatio >= 0.15;
+        return cjkRatio < 0.08;
+      }
+
+      function updateRetranslateButton() {
+        const btn = document.getElementById('btnRetranslateDigest');
+        const lbl = document.getElementById('btnRetranslateDigestLabel');
+        if (!btn || !lbl) return;
+
+        if (!Array.isArray(state.items) || state.items.length === 0) {
+          btn.style.display = 'none';
+          return;
+        }
+        btn.style.display = 'inline-flex';
+        const busy = state.isRetranslating || state.isSyncing;
+        btn.disabled = busy;
+        btn.classList.toggle('is-spinning', state.isRetranslating);
+        const mismatched = !state.isRetranslating && detectDigestLangMismatch();
+        btn.classList.toggle('is-mismatched', mismatched);
+        lbl.textContent = state.isRetranslating ? t('retranslate.runningBtn') : t('retranslate.btn');
+        btn.title = mismatched ? t('retranslate.mismatchTitle') : t('retranslate.title');
+      }
+
+      async function retranslateCurrentDigest() {
+        if (state.isRetranslating || state.isSyncing || state.items.length === 0) return;
+        state.isRetranslating = true;
+        updateRetranslateButton();
+
+        const targetDate = (state.digest && state.digest.digest_date) || state.currentDate || 'latest';
+        const targetLang = state.lang;
+
+        try {
+          const res = await apiFetch('/api/digest/retranslate', {
+            method: 'POST',
+            body: { date: targetDate, target_lang: targetLang }
+          });
+          if (res && Array.isArray(res.items)) {
+            if (state.digest) {
+              state.digest.items = res.items;
+            }
+            state.items = res.items.map(normalizeItem).filter(Boolean);
+          }
+          renderAllFeeds();
+          if (state.activeDrawerId) {
+            const bodyEl = document.getElementById('drawerBody');
+            const prevScroll = bodyEl ? bodyEl.scrollTop : 0;
+            openDrawer(state.activeDrawerId);
+            if (bodyEl) bodyEl.scrollTop = prevScroll;
+          }
+          const updatedCount = Number((res && res.updated_count != null) ? res.updated_count : state.items.length);
+          showToast(t('toast.retranslateDone', { n: updatedCount }));
+        } catch (err) {
+          showToast(t('toast.retranslateFail', { err: err.message }), true);
+        } finally {
+          state.isRetranslating = false;
+          updateRetranslateButton();
+        }
+      }
+
+      /* =======================================================================
+         FEATURE #2: CUSTOM SOURCE MANAGER PANEL (GET / POST /api/system/sources/custom)
+      ======================================================================= */
+      function getCustomSourceTrackLabel(track) {
+        if (track === 'creative') return t('customSources.trackCreative');
+        if (track === 'hybrid') return t('customSources.trackHybrid');
+        return t('customSources.trackAlgo');
+      }
+
+      function markCustomSourcesDirty(dirty) {
+        state.customSourcesDirty = Boolean(dirty);
+        const dot = document.getElementById('customSourcesStatusDot');
+        const txt = document.getElementById('customSourcesStatus');
+        if (dot) dot.classList.toggle('dirty', state.customSourcesDirty);
+        if (txt) {
+          txt.textContent = state.customSourcesDirty
+            ? t('customSources.statusDirty')
+            : t('customSources.statusSynced');
+        }
+      }
+
+      async function loadCustomSources() {
+        try {
+          const data = await apiFetch('/api/system/sources/custom');
+          state.customSources = {
+            rss_feeds: Array.isArray(data.rss_feeds) ? data.rss_feeds.map(f => Object.assign({}, f)) : [],
+            focus_topics: Array.isArray(data.focus_topics) ? data.focus_topics.slice() : [],
+            github_watchlist: Array.isArray(data.github_watchlist) ? data.github_watchlist.map(g => Object.assign({}, g)) : []
+          };
+          state.customSourcesLoaded = true;
+          markCustomSourcesDirty(false);
+          renderCustomSourcesPanel();
+        } catch (err) {
+          showToast(t('toast.customSourcesLoadFail', { err: err.message }), true);
+        }
+      }
+
+      function renderCustomSourcesPanel() {
+        const rssList = document.getElementById('customRssList');
+        const ghList = document.getElementById('customGithubList');
+        const topicsList = document.getElementById('customTopicsList');
+        if (!rssList || !ghList || !topicsList) return;
+
+        const feeds = state.customSources.rss_feeds || [];
+        const repos = state.customSources.github_watchlist || [];
+        const topics = state.customSources.focus_topics || [];
+
+        const rssCountEl = document.getElementById('csRssCount');
+        const ghCountEl = document.getElementById('csGhCount');
+        const topicsCountEl = document.getElementById('csTopicsCount');
+        if (rssCountEl) rssCountEl.textContent = String(feeds.length);
+        if (ghCountEl) ghCountEl.textContent = String(repos.length);
+        if (topicsCountEl) topicsCountEl.textContent = String(topics.length);
+
+        if (feeds.length === 0) {
+          rssList.innerHTML = `<div class="cs-empty">${escHtml(t('customSources.rssEmpty'))}</div>`;
+        } else {
+          rssList.innerHTML = feeds.map((feed, idx) => {
+            const safeUrl = safeExternalUrl(feed.url);
+            const track = (feed.track === 'creative' || feed.track === 'hybrid') ? feed.track : 'algorithmic';
+            const enabled = feed.enabled !== false;
+            const urlHtml = safeUrl
+              ? `<a class="cs-row-url" href="${escAttr(safeUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(feed.url)}</a>`
+              : `<span class="cs-row-url">${escHtml(feed.url)}</span>`;
+            return `
+              <div class="cs-row ${enabled ? '' : 'is-disabled'}">
+                <div class="cs-row-left">
+                  <input type="checkbox" class="cs-checkbox" data-rss-toggle="${idx}" ${enabled ? 'checked' : ''} title="${escAttr(t('customSources.enableTitle'))}" />
+                  <div class="cs-row-text">
+                    <span class="cs-row-title">${escHtml(feed.name || feed.url)}</span>
+                    ${urlHtml}
+                  </div>
+                </div>
+                <div class="cs-row-right">
+                  <span class="cs-track-pill track-${escAttr(track)}">${escHtml(getCustomSourceTrackLabel(track))}</span>
+                  <button type="button" class="cs-remove-btn" data-rss-remove="${idx}" title="${escAttr(t('customSources.removeTitle'))}" aria-label="${escAttr(t('customSources.removeTitle'))}">×</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        if (repos.length === 0) {
+          ghList.innerHTML = `<div class="cs-empty">${escHtml(t('customSources.ghEmpty'))}</div>`;
+        } else {
+          ghList.innerHTML = repos.map((entry, idx) => {
+            const slug = String(entry.repo || '').trim();
+            const safeGhUrl = safeExternalUrl(`https://github.com/${slug}`);
+            const track = (entry.track === 'creative' || entry.track === 'hybrid') ? entry.track : 'algorithmic';
+            const label = String(entry.label || '').trim();
+            const slugHtml = safeGhUrl
+              ? `<a class="cs-row-url" href="${escAttr(safeGhUrl)}" target="_blank" rel="noopener noreferrer">${escHtml(slug)}</a>`
+              : `<span class="cs-row-url">${escHtml(slug)}</span>`;
+            return `
+              <div class="cs-row">
+                <div class="cs-row-left">
+                  <div class="cs-row-text">
+                    <span class="cs-row-title">${escHtml(label && label !== slug ? label : slug)}</span>
+                    ${slugHtml}
+                  </div>
+                </div>
+                <div class="cs-row-right">
+                  <span class="cs-track-pill track-${escAttr(track)}">${escHtml(getCustomSourceTrackLabel(track))}</span>
+                  <button type="button" class="cs-remove-btn" data-gh-remove="${idx}" title="${escAttr(t('customSources.removeTitle'))}" aria-label="${escAttr(t('customSources.removeTitle'))}">×</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        if (topics.length === 0) {
+          topicsList.innerHTML = `<div class="cs-empty" style="width:100%;">${escHtml(t('customSources.topicsEmpty'))}</div>`;
+        } else {
+          topicsList.innerHTML = topics.map((topic, idx) => `
+            <span class="cs-topic-chip">
+              <span>#${escHtml(topic)}</span>
+              <button type="button" data-topic-remove="${idx}" title="${escAttr(t('customSources.removeTitle'))}" aria-label="${escAttr(t('customSources.removeTitle'))}">×</button>
+            </span>
+          `).join('');
+        }
+
+        const saveBtn = document.getElementById('btnSaveCustomSources');
+        const saveLbl = document.getElementById('btnSaveCustomSourcesLabel');
+        if (saveBtn) saveBtn.disabled = state.isSavingCustomSources;
+        if (saveLbl) {
+          saveLbl.textContent = state.isSavingCustomSources
+            ? t('customSources.savingBtn')
+            : t('customSources.saveBtn');
+        }
+        markCustomSourcesDirty(state.customSourcesDirty);
+      }
+
+      function addCustomRssFromInputs() {
+        const nameEl = document.getElementById('csRssNameInput');
+        const urlEl = document.getElementById('csRssUrlInput');
+        const trackEl = document.getElementById('csRssTrackSelect');
+        if (!nameEl || !urlEl || !trackEl) return;
+
+        const name = nameEl.value.trim();
+        const url = urlEl.value.trim();
+        const track = trackEl.value || 'algorithmic';
+        if (!name || !url) {
+          showToast(t('toast.customSourcesNeedRss'), true);
+          return;
+        }
+        if (state.customSources.rss_feeds.some(f => String(f.url || '').trim().toLowerCase() === url.toLowerCase())) {
+          showToast(t('toast.customSourcesDup'), true);
+          return;
+        }
+        state.customSources.rss_feeds.push({
+          name,
+          url,
+          track,
+          enabled: true,
+          pedigree_bonus: 80
+        });
+        nameEl.value = '';
+        urlEl.value = '';
+        markCustomSourcesDirty(true);
+        renderCustomSourcesPanel();
+      }
+
+      function addCustomGhFromInputs() {
+        const repoEl = document.getElementById('csGhRepoInput');
+        const labelEl = document.getElementById('csGhLabelInput');
+        const trackEl = document.getElementById('csGhTrackSelect');
+        if (!repoEl || !labelEl || !trackEl) return;
+
+        let repo = repoEl.value.trim().replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\/+$/, '');
+        const label = labelEl.value.trim();
+        const track = trackEl.value || 'algorithmic';
+        if (!repo) {
+          showToast(t('toast.customSourcesNeedRepo'), true);
+          return;
+        }
+        if (state.customSources.github_watchlist.some(g => String(g.repo || '').trim().toLowerCase() === repo.toLowerCase())) {
+          showToast(t('toast.customSourcesDup'), true);
+          return;
+        }
+        state.customSources.github_watchlist.push({
+          repo,
+          label: label || repo,
+          track
+        });
+        repoEl.value = '';
+        labelEl.value = '';
+        markCustomSourcesDirty(true);
+        renderCustomSourcesPanel();
+      }
+
+      function addCustomTopicFromInput() {
+        const inputEl = document.getElementById('csTopicInput');
+        if (!inputEl) return;
+        const raw = inputEl.value.trim();
+        if (!raw) return;
+        const parts = raw.split(/[,，;；]+/).map(s => s.trim()).filter(Boolean);
+        let added = 0;
+        parts.forEach(part => {
+          const exists = state.customSources.focus_topics.some(t0 => t0.toLowerCase() === part.toLowerCase());
+          if (!exists) {
+            state.customSources.focus_topics.push(part);
+            added += 1;
+          }
+        });
+        inputEl.value = '';
+        if (added > 0) {
+          markCustomSourcesDirty(true);
+          renderCustomSourcesPanel();
+        } else {
+          showToast(t('toast.customSourcesDup'), true);
+        }
+      }
+
+      async function saveCustomSourcesToBackend() {
+        if (state.isSavingCustomSources) return;
+        state.isSavingCustomSources = true;
+        renderCustomSourcesPanel();
+
+        try {
+          const res = await apiFetch('/api/system/sources/custom', {
+            method: 'POST',
+            body: {
+              rss_feeds: state.customSources.rss_feeds,
+              focus_topics: state.customSources.focus_topics,
+              github_watchlist: state.customSources.github_watchlist
+            }
+          });
+          if (res && res.sources) {
+            state.customSources = {
+              rss_feeds: Array.isArray(res.sources.rss_feeds) ? res.sources.rss_feeds : [],
+              focus_topics: Array.isArray(res.sources.focus_topics) ? res.sources.focus_topics : [],
+              github_watchlist: Array.isArray(res.sources.github_watchlist) ? res.sources.github_watchlist : []
+            };
+            const topicsStr = state.customSources.focus_topics.join(', ');
+            const focusInput = document.getElementById('settingUserFocusTopics');
+            if (focusInput) focusInput.value = topicsStr;
+            if (state.settings) state.settings.user_focus_topics = topicsStr;
+          }
+          markCustomSourcesDirty(false);
+          showToast(t('toast.customSourcesSaved'));
+        } catch (err) {
+          showToast(t('toast.customSourcesSaveFail', { err: err.message }), true);
+        } finally {
+          state.isSavingCustomSources = false;
+          renderCustomSourcesPanel();
+        }
+      }
+
+      /* =======================================================================
+         FEATURE #8: SUBTLE IN-APP UPDATE BADGE (GET /api/system/update-check)
+      ======================================================================= */
+      function renderUpdateBadge() {
+        const linkEl = document.getElementById('updateBadgeLink');
+        const textEl = document.getElementById('updateBadgeText');
+        if (!linkEl || !textEl) return;
+
+        const info = state.updateInfo;
+        const safeUrl = info ? safeExternalUrl(info.release_url) : '';
+        if (info && info.has_update === true && info.latest_version && safeUrl) {
+          linkEl.href = safeUrl;
+          linkEl.title = info.release_name || `v${info.latest_version}`;
+          textEl.textContent = t('sidebar.updateBadge', { ver: info.latest_version });
+          linkEl.style.display = 'inline-flex';
+        } else {
+          linkEl.style.display = 'none';
+        }
+      }
+
+      async function checkForAppUpdates() {
+        try {
+          const data = await apiFetch('/api/system/update-check');
+          state.updateInfo = data;
+          renderUpdateBadge();
+        } catch (err) {
+          // Silent background check: never disturb offline users
+        }
       }
 
       /* =======================================================================
@@ -8598,6 +10082,7 @@
         topSyncBtn.disabled = running;
         topSyncBtn.classList.toggle('is-spinning', running);
         topSyncLbl.textContent = running ? t('topbar.syncingBtn', { pct }) : t('topbar.syncBtn');
+        updateRetranslateButton();
 
         mainSyncBtn.disabled = running;
         mainSyncLbl.textContent = running ? t('sources.syncingMainBtn', { pct }) : t('sources.syncMainBtn');
@@ -8979,6 +10464,9 @@
             state.digest.summary_stats.is_llm_configured = Boolean(state.settings.is_llm_configured);
           }
           renderEditionChrome();
+          if (state.customSourcesLoaded) {
+            loadCustomSources();
+          }
           showToast(t('toast.settingsSaved'));
           return true;
         } catch (err) {
@@ -9063,8 +10551,9 @@
           }
         }
 
-        // Non-blocking background hydration for Weekly AI Briefing
+        // Non-blocking background hydration for Weekly AI Briefing & Update Check
         loadWeekly('latest', { silent: true });
+        setTimeout(() => { checkForAppUpdates(); }, 450);
       }
 
       /* =======================================================================
@@ -9085,6 +10574,7 @@
           loadVault();
         } else if (viewName === 'sources') {
           loadSystemStatus();
+          loadCustomSources();
         } else if (viewName === 'weekly') {
           loadWeekly(state.weeklyKey || 'latest');
         }
@@ -9166,6 +10656,13 @@
             sub: t('cmd.langSub'),
             kbd: 'LANG',
             run: () => toggleLanguage()
+          },
+          {
+            id: 'cmd-retranslate',
+            title: t('cmd.retranslateTitle'),
+            sub: t('cmd.retranslateSub'),
+            kbd: '~5S',
+            run: () => retranslateCurrentDigest()
           },
           {
             id: 'cmd-creative',
@@ -9522,6 +11019,7 @@
         // Topbar & Global buttons
         document.getElementById('themeToggleBtn').addEventListener('click', toggleTheme);
         document.getElementById('btnLangToggle').addEventListener('click', toggleLanguage);
+        document.getElementById('btnRetranslateDigest').addEventListener('click', retranslateCurrentDigest);
         document.getElementById('openCmdPaletteBtn').addEventListener('click', openCmdPalette);
         document.getElementById('kbdCheatTrigger').addEventListener('click', openShortcutModal);
         document.getElementById('topSyncBtn').addEventListener('click', triggerRealSync);
@@ -9874,6 +11372,52 @@
           } else {
             loadSettings();
           }
+        });
+
+        // Custom Sources Manager Panel event wiring
+        document.getElementById('btnSaveCustomSources').addEventListener('click', saveCustomSourcesToBackend);
+        document.getElementById('btnAddCustomRss').addEventListener('click', addCustomRssFromInputs);
+        document.getElementById('btnAddCustomGh').addEventListener('click', addCustomGhFromInputs);
+        document.getElementById('btnAddCustomTopic').addEventListener('click', addCustomTopicFromInput);
+        document.getElementById('csTopicInput').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            addCustomTopicFromInput();
+          }
+        });
+        document.getElementById('customRssList').addEventListener('change', (e) => {
+          const cb = e.target.closest('input[data-rss-toggle]');
+          if (!cb) return;
+          const idx = Number(cb.dataset.rssToggle);
+          if (state.customSources.rss_feeds[idx]) {
+            state.customSources.rss_feeds[idx].enabled = Boolean(cb.checked);
+            markCustomSourcesDirty(true);
+            renderCustomSourcesPanel();
+          }
+        });
+        document.getElementById('customRssList').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-rss-remove]');
+          if (!btn) return;
+          const idx = Number(btn.dataset.rssRemove);
+          state.customSources.rss_feeds.splice(idx, 1);
+          markCustomSourcesDirty(true);
+          renderCustomSourcesPanel();
+        });
+        document.getElementById('customGithubList').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-gh-remove]');
+          if (!btn) return;
+          const idx = Number(btn.dataset.ghRemove);
+          state.customSources.github_watchlist.splice(idx, 1);
+          markCustomSourcesDirty(true);
+          renderCustomSourcesPanel();
+        });
+        document.getElementById('customTopicsList').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-topic-remove]');
+          if (!btn) return;
+          const idx = Number(btn.dataset.topicRemove);
+          state.customSources.focus_topics.splice(idx, 1);
+          markCustomSourcesDirty(true);
+          renderCustomSourcesPanel();
         });
 
         // Bind Hyperplexed/Jhey Spotlight containers

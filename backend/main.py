@@ -6,6 +6,8 @@ import argparse
 import asyncio
 import json
 import logging
+import re
+from datetime import datetime
 from logging.handlers import RotatingFileHandler
 import socket
 import sys
@@ -13,6 +15,7 @@ import threading
 import time
 import urllib.request
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
 
 # Ensure project root is on sys.path when executed directly (e.g. python backend/main.py)
@@ -21,11 +24,13 @@ if not getattr(sys, "frozen", False) and str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 from backend.config import (
+    APP_VERSION,
     LOGS_DIR,
     STATIC_DIR,
     THUMBS_DIR,
     clear_active_port,
     ensure_runtime_dirs,
+    load_settings,
     read_active_port,
     redact_secrets,
     write_active_port,
@@ -183,7 +188,7 @@ def create_app(active_port: int | None = None) -> FastAPI:
 
     app = FastAPI(
         title="AI Pulse API",
-        version=__version__,
+        version=APP_VERSION,
         description="Local-first AI Signal Radar & Dual-Track Digest Engine",
     )
 
@@ -362,6 +367,133 @@ def _focus_existing_window() -> bool:
     return False
 
 
+def _parse_schedule_hhmm(schedule_time: str = "07:30") -> tuple[int, int]:
+    """Parse HH:MM schedule string cleanly, falling back to (7, 30)."""
+    m = re.match(r"^\s*(\d{1,2})\s*:\s*(\d{1,2})\s*$", str(schedule_time or ""))
+    if not m:
+        return 7, 30
+    hh = max(0, min(23, int(m.group(1))))
+    mm = max(0, min(59, int(m.group(2))))
+    return hh, mm
+
+
+def should_run_daily_auto_sync(
+    now_local: datetime,
+    schedule_time: str,
+    already_synced_today: bool,
+) -> bool:
+    """Return True when local time has reached schedule_time today and today has not yet synced."""
+    if already_synced_today:
+        return False
+    hh, mm = _parse_schedule_hhmm(schedule_time)
+    scheduled_dt_today = now_local.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    return now_local >= scheduled_dt_today
+
+
+def _has_synced_today(repo: Any, today_str: str) -> bool:
+    """Check whether today's digest has already been synced (compatible with/without has_synced_date)."""
+    if hasattr(repo, "has_synced_date"):
+        try:
+            return bool(repo.has_synced_date(today_str))
+        except Exception:
+            pass
+    try:
+        digest = repo.get_digest(today_str)
+        if not isinstance(digest, dict):
+            return False
+        if len(digest.get("items") or []) > 0:
+            return True
+        summary_stats = digest.get("summary_stats") or {}
+        return int(summary_stats.get("selected_count") or 0) > 0
+    except Exception:
+        return False
+
+
+def _is_sync_currently_running(tracker: Any) -> bool:
+    """Return True if the in-memory sync tracker reports an active run."""
+    if hasattr(tracker, "is_running") and tracker.is_running():
+        return True
+    snap_fn = getattr(tracker, "get_snapshot", None) or getattr(tracker, "snapshot", None)
+    if callable(snap_fn):
+        snap = snap_fn()
+        if isinstance(snap, dict):
+            return bool(snap.get("running") or snap.get("status") == "running")
+    return False
+
+
+_last_daily_auto_attempt_date: str | None = None
+_last_daily_auto_attempt_monotonic: float = 0.0
+
+
+def _start_background_scheduler_thread(
+    stop_event: threading.Event,
+    *,
+    tick_seconds: int = 60,
+    retry_cooldown_seconds: int = 1800,
+) -> threading.Thread:
+    """Start unified lightweight background scheduler (60s cadence) for daily auto-sync and Monday weekly refresh."""
+    from backend.pipeline.runner import run_daily_pipeline, sync_tracker
+    from backend.pipeline.weekly import maybe_auto_refresh_monday_weekly, should_run_scheduled_monday_check
+    from backend.storage.repository import Repository
+
+    def _loop() -> None:
+        global _last_daily_auto_attempt_date, _last_daily_auto_attempt_monotonic
+        # Short initial delay so startup finishes cleanly
+        if stop_event.wait(5.0):
+            return
+
+        tick_count = 0
+        while not stop_event.is_set():
+            try:
+                settings = load_settings()
+                now_local = datetime.now().astimezone()
+                today_str = now_local.strftime("%Y-%m-%d")
+
+                # 1. Daily automatic sync check (every 60s, retries failed attempt at most once per 30 min)
+                now_mono = time.monotonic()
+                in_retry_cooldown = (
+                    _last_daily_auto_attempt_date == today_str
+                    and (now_mono - _last_daily_auto_attempt_monotonic) < retry_cooldown_seconds
+                )
+                if not in_retry_cooldown and not _is_sync_currently_running(sync_tracker):
+                    repo = Repository()
+                    already_synced = _has_synced_today(repo, today_str)
+                    if should_run_daily_auto_sync(now_local, settings.schedule_time, already_synced):
+                        _last_daily_auto_attempt_date = today_str
+                        _last_daily_auto_attempt_monotonic = now_mono
+                        logger.info(
+                            "Scheduled daily auto-sync triggered for %s (schedule_time=%s)",
+                            today_str,
+                            settings.schedule_time,
+                        )
+                        try:
+                            asyncio.run(run_daily_pipeline(force=False, notify=True))
+                        except Exception as sync_exc:
+                            logger.warning(
+                                "Scheduled daily auto-sync failed (will retry after cooldown): %s",
+                                redact_secrets(sync_exc),
+                            )
+
+                # 2. Monday weekly auto-refresh check (at startup tick 0, then every 15 minutes)
+                if tick_count % 15 == 0:
+                    if should_run_scheduled_monday_check(now=now_local, schedule_time=settings.schedule_time):
+                        asyncio.run(maybe_auto_refresh_monday_weekly(settings=settings, now=now_local))
+            except Exception as exc:
+                logger.warning("Background scheduler cycle error: %s", redact_secrets(exc))
+
+            tick_count += 1
+            if stop_event.wait(max(5, int(tick_seconds))):
+                break
+
+    thread = threading.Thread(target=_loop, name="ai-pulse-background-scheduler", daemon=True)
+    thread.start()
+    return thread
+
+
+# Backward-compatible alias
+_start_weekly_scheduler_thread = _start_background_scheduler_thread
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="AI Pulse — Local-First Daily AI Signal Radar")
     mode = parser.add_mutually_exclusive_group()
@@ -395,7 +527,6 @@ def main() -> None:
     if run_desktop:
         from backend.desktop.tray import launch_edge_app, run_desktop_shell
         from backend.pipeline.runner import run_daily_pipeline
-        from backend.pipeline.weekly import start_monday_weekly_scheduler
 
         acquired, _mutex_handle = _acquire_desktop_mutex()
         if not acquired:
@@ -449,8 +580,8 @@ def main() -> None:
 
         logger.info("AI Pulse desktop server ready at %s", url)
 
-        weekly_stop = threading.Event()
-        start_monday_weekly_scheduler(weekly_stop, interval_seconds=900)
+        scheduler_stop = threading.Event()
+        _start_background_scheduler_thread(scheduler_stop)
 
         def _sync_from_tray() -> None:
             try:
@@ -461,27 +592,25 @@ def main() -> None:
         try:
             run_desktop_shell(url, _sync_from_tray)
         finally:
-            weekly_stop.set()
+            scheduler_stop.set()
             server.should_exit = True
             srv_thread.join(timeout=3.0)
             clear_active_port(expected_port=bound_port)
         return
 
     # Default: --serve
-    from backend.pipeline.weekly import start_monday_weekly_scheduler
-
     bound_port = find_free_port(preferred=args.port, host=args.host)
     if bound_port != args.port:
         logger.warning("Preferred port %d is busy; dynamically bound to free port %d", args.port, bound_port)
     active_app = app if bound_port == 8765 else create_app(active_port=bound_port)
     write_active_port(bound_port)
 
-    weekly_stop = threading.Event()
-    start_monday_weekly_scheduler(weekly_stop, interval_seconds=900)
+    scheduler_stop = threading.Event()
+    _start_background_scheduler_thread(scheduler_stop)
     try:
         uvicorn.run(active_app, host=args.host, port=bound_port, log_level="info")
     finally:
-        weekly_stop.set()
+        scheduler_stop.set()
         clear_active_port(expected_port=bound_port)
 
 

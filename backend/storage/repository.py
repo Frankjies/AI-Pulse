@@ -517,6 +517,179 @@ class Repository:
             ).fetchall()
             return [r["digest_date"] for r in rows]
 
+    def has_synced_date(self, digest_date: str) -> bool:
+        """Return True if canonical_items has at least 1 selected item for digest_date."""
+        with self.db.read_conn() as conn:
+            row = conn.execute(
+                """
+                SELECT 1
+                FROM canonical_items
+                WHERE digest_date = ? AND is_selected = 1
+                LIMIT 1
+                """,
+                (digest_date,),
+            ).fetchone()
+            return row is not None
+
+    def get_item_detail(self, canonical_id: str) -> dict[str, Any] | None:
+        """Return full formatted canonical item together with its linked raw_items."""
+        with self.db.read_conn() as conn:
+            row = conn.execute(
+                f"{_ITEM_SELECT_SQL} WHERE c.canonical_id = ? LIMIT 1",
+                (canonical_id,),
+            ).fetchone()
+            if not row:
+                return None
+
+            item = _format_item_row(row)
+            raw_rows = conn.execute(
+                """
+                SELECT source_type, source_item_id, url, canonical_url, title,
+                       summary_raw, author, author_handle, published_at, fetched_at,
+                       metrics_json, extracted_keys
+                FROM raw_items
+                WHERE canonical_id = ?
+                ORDER BY published_at ASC
+                """,
+                (canonical_id,),
+            ).fetchall()
+
+        raw_items: list[dict[str, Any]] = []
+        for r in raw_rows:
+            raw_items.append(
+                {
+                    "source_type": r["source_type"],
+                    "source_item_id": r["source_item_id"],
+                    "url": sanitize_http_url(r["url"]),
+                    "canonical_url": sanitize_http_url(r["canonical_url"] or r["url"]),
+                    "title": r["title"] or "",
+                    "summary_raw": r["summary_raw"] or "",
+                    "author": r["author"] or "",
+                    "author_handle": r["author_handle"] or "",
+                    "published_at": r["published_at"] or "",
+                    "fetched_at": r["fetched_at"] or "",
+                    "metrics": _safe_json_loads(r["metrics_json"], {}),
+                    "extracted_keys": _safe_json_loads(r["extracted_keys"], []),
+                }
+            )
+
+        item["raw_items"] = raw_items
+        return item
+
+    def update_item_localized_fields(
+        self,
+        canonical_id: str,
+        *,
+        title_display: str,
+        one_liner: str,
+        why_it_matters: list[str],
+        mechanism_note: str,
+        sub_tags: list[str],
+    ) -> bool:
+        """Update ONLY localized display fields and sync FTS5, preserving user_actions/scores/thumbs/selection."""
+        now = utc_now_iso()
+        clean_why = [str(b).strip() for b in (why_it_matters or []) if str(b).strip()][:5]
+        clean_tags = [str(t).strip().lstrip("#") for t in (sub_tags or []) if str(t).strip()][:6]
+        with self.db.write_conn() as conn:
+            cur = conn.execute(
+                """
+                UPDATE canonical_items
+                SET title_zh = ?,
+                    one_liner = ?,
+                    why_it_matters_json = ?,
+                    mechanism_note = ?,
+                    sub_tags_json = ?,
+                    updated_at = ?
+                WHERE canonical_id = ?
+                """,
+                (
+                    (title_display or "").strip(),
+                    (one_liner or "").strip(),
+                    json.dumps(clean_why, ensure_ascii=False),
+                    (mechanism_note or "").strip(),
+                    json.dumps(clean_tags, ensure_ascii=False),
+                    now,
+                    canonical_id,
+                ),
+            )
+            if cur.rowcount <= 0:
+                return False
+            self._sync_fts_row(conn, canonical_id)
+        return True
+
+    # ------------------------------------------------------------------
+    # Item Deep Dives (On-Demand Single-Card Technical Breakdown)
+    # ------------------------------------------------------------------
+    def get_item_deep_dive(self, canonical_id: str, lang: str = "zh") -> dict[str, Any] | None:
+        """Return cached deep dive for (canonical_id, lang) or None if not generated yet."""
+        norm_lang = "en" if str(lang or "zh").strip().lower() == "en" else "zh"
+        with self.db.read_conn() as conn:
+            row = conn.execute(
+                """
+                SELECT canonical_id, lang, content_json, model_used, est_cost_cny, generated_at
+                FROM item_deep_dives
+                WHERE canonical_id = ? AND lang = ?
+                LIMIT 1
+                """,
+                (canonical_id, norm_lang),
+            ).fetchone()
+            if not row:
+                return None
+        parsed = _safe_json_loads(row["content_json"], {})
+        return {
+            "canonical_id": row["canonical_id"],
+            "lang": row["lang"],
+            "cached": True,
+            "model_used": row["model_used"] or "",
+            "est_cost_cny": round(float(row["est_cost_cny"] or 0.0), 4),
+            "generated_at": row["generated_at"],
+            "content": parsed if isinstance(parsed, dict) else {},
+        }
+
+    def save_item_deep_dive(
+        self,
+        canonical_id: str,
+        lang: str,
+        content: dict[str, Any],
+        model_used: str,
+        est_cost_cny: float,
+    ) -> dict[str, Any]:
+        """Upsert a generated deep dive for (canonical_id, lang) and return the stored payload."""
+        norm_lang = "en" if str(lang or "zh").strip().lower() == "en" else "zh"
+        generated_at = local_now_iso()
+        est_cost = round(float(est_cost_cny or 0.0), 4)
+        content_json = json.dumps(content or {}, ensure_ascii=False)
+        with self.db.write_conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO item_deep_dives (
+                    canonical_id, lang, content_json, model_used, est_cost_cny, generated_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(canonical_id, lang) DO UPDATE SET
+                    content_json = excluded.content_json,
+                    model_used = excluded.model_used,
+                    est_cost_cny = excluded.est_cost_cny,
+                    generated_at = excluded.generated_at
+                """,
+                (
+                    canonical_id,
+                    norm_lang,
+                    content_json,
+                    str(model_used or ""),
+                    est_cost,
+                    generated_at,
+                ),
+            )
+        return {
+            "canonical_id": canonical_id,
+            "lang": norm_lang,
+            "cached": False,
+            "model_used": str(model_used or ""),
+            "est_cost_cny": est_cost,
+            "generated_at": generated_at,
+            "content": content or {},
+        }
+
     def get_digest(
         self,
         date: str = "latest",

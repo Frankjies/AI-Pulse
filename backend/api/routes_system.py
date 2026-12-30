@@ -4,13 +4,25 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+import time
 import uuid
+from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, HTTPException, Query
 
-from backend.api.schemas import SettingsUpdate, SyncRequest
-from backend.config import is_loopback_url, load_settings, redact_secrets, save_settings
+from backend.api.schemas import CustomSourcesUpdate, SettingsUpdate, SyncRequest
+from backend.config import (
+    APP_VERSION,
+    is_loopback_url,
+    load_custom_sources,
+    load_settings,
+    redact_secrets,
+    sanitize_http_url,
+    save_custom_sources,
+    save_settings,
+)
 from backend.pipeline.runner import datetime_tag, run_daily_pipeline, sync_tracker
 from backend.storage.repository import Repository
 
@@ -18,6 +30,23 @@ logger = logging.getLogger("ai_pulse.api.system")
 router = APIRouter(prefix="/api", tags=["system"])
 
 _active_sync_task: asyncio.Task[Any] | None = None
+
+_UPDATE_RELEASES_API_URL = "https://api.github.com/repos/Frankjies/AI-Pulse/releases/latest"
+_UPDATE_RELEASES_PAGE_URL = "https://github.com/Frankjies/AI-Pulse/releases"
+_UPDATE_CACHE_TTL_SECONDS = 6 * 3600
+_UPDATE_CHECK_CACHE: dict[str, Any] = {
+    "expires_at": 0.0,
+    "payload": None,
+}
+
+
+def _parse_semver(tag: str) -> tuple[int, int, int]:
+    """Parse semver tag like 'v0.2.0', '0.1.1', or 'v1.2.3-beta.1' into (major, minor, patch)."""
+    cleaned = str(tag or "").strip().lstrip("vV")
+    m = re.search(r"(\d+)(?:\.(\d+))?(?:\.(\d+))?", cleaned)
+    if not m:
+        return (0, 0, 0)
+    return (int(m.group(1)), int(m.group(2) or 0), int(m.group(3) or 0))
 
 
 @router.post("/sync")
@@ -60,7 +89,9 @@ async def get_sync_status() -> dict[str, Any]:
 @router.get("/system/status")
 async def get_system_status() -> dict[str, Any]:
     repo = Repository()
-    return repo.get_system_status()
+    status = repo.get_system_status()
+    status["app_version"] = APP_VERSION
+    return status
 
 
 @router.get("/system/settings")
@@ -75,6 +106,88 @@ async def update_system_settings(body: SettingsUpdate) -> dict[str, Any]:
         "ok": True,
         "settings": updated.to_public_dict(),
     }
+
+
+@router.get("/system/sources/custom")
+async def get_custom_sources() -> dict[str, Any]:
+    """Return user-managed RSS feeds, focus topics, and GitHub watchlist."""
+    return load_custom_sources()
+
+
+@router.post("/system/sources/custom")
+async def update_custom_sources(body: CustomSourcesUpdate) -> dict[str, Any]:
+    """Validate and atomically save user-managed RSS feeds, focus topics, and GitHub watchlist."""
+    try:
+        updated = save_custom_sources(body.model_dump(exclude_none=True))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "ok": True,
+        "sources": updated,
+    }
+
+
+@router.get("/system/update-check")
+async def check_for_updates(force: bool = Query(default=False)) -> dict[str, Any]:
+    """Check GitHub Releases for a newer AI Pulse version with 6-hour in-memory caching."""
+    from backend.ingest.base import build_async_client
+
+    now_mono = time.monotonic()
+    cached = _UPDATE_CHECK_CACHE.get("payload")
+    if not force and isinstance(cached, dict) and now_mono < float(_UPDATE_CHECK_CACHE.get("expires_at") or 0.0):
+        return dict(cached)
+
+    checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    offline_payload: dict[str, Any] = {
+        "current_version": APP_VERSION,
+        "latest_version": None,
+        "has_update": False,
+        "release_url": _UPDATE_RELEASES_PAGE_URL,
+        "release_name": "",
+        "checked_at": checked_at,
+        "offline": True,
+    }
+
+    settings = load_settings()
+    try:
+        async with build_async_client(
+            settings,
+            timeout=4.0,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "User-Agent": f"AI-Pulse/{APP_VERSION}",
+            },
+        ) as client:
+            resp = await client.get(_UPDATE_RELEASES_API_URL)
+            if resp.status_code != 200:
+                return offline_payload
+            data = resp.json()
+            if not isinstance(data, dict):
+                return offline_payload
+
+            tag_name = str(data.get("tag_name") or "").strip()
+            latest_version = tag_name.lstrip("vV") or None
+            has_update = bool(
+                latest_version and _parse_semver(latest_version) > _parse_semver(APP_VERSION)
+            )
+            release_url = sanitize_http_url(data.get("html_url")) or _UPDATE_RELEASES_PAGE_URL
+            release_name = str(data.get("name") or tag_name or "").strip()
+
+            payload: dict[str, Any] = {
+                "current_version": APP_VERSION,
+                "latest_version": latest_version,
+                "has_update": has_update,
+                "release_url": release_url,
+                "release_name": release_name,
+                "checked_at": checked_at,
+                "offline": False,
+            }
+            _UPDATE_CHECK_CACHE["payload"] = payload
+            _UPDATE_CHECK_CACHE["expires_at"] = now_mono + _UPDATE_CACHE_TTL_SECONDS
+            return dict(payload)
+    except Exception as exc:
+        logger.debug("Update check skipped (offline/error): %s", redact_secrets(exc))
+        return offline_payload
 
 
 @router.get("/system/models")

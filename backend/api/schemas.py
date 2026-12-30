@@ -6,7 +6,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from backend.config import normalize_output_language, validate_gemini_model_name, validate_llm_base_url
+from backend.config import (
+    normalize_output_language,
+    validate_custom_rss_url,
+    validate_focus_topics_list,
+    validate_gemini_model_name,
+    validate_github_repo_slug,
+    validate_llm_base_url,
+)
 
 
 class SyncRequest(BaseModel):
@@ -65,3 +72,53 @@ class SettingsUpdate(BaseModel):
         if v is None:
             return None
         return validate_llm_base_url(v)
+
+
+class CustomRssFeedItem(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    url: str = Field(..., min_length=8, max_length=500)
+    track: Literal["algorithmic", "creative", "hybrid"] = "algorithmic"
+    enabled: bool = True
+    pedigree_bonus: int | None = Field(default=None, ge=0, le=100)
+
+    @field_validator("name")
+    @classmethod
+    def _check_name(cls, v: str) -> str:
+        cleaned = (v or "").strip()
+        if not cleaned:
+            raise ValueError("RSS feed name must be non-empty")
+        return cleaned
+
+    @field_validator("url")
+    @classmethod
+    def _check_url(cls, v: str) -> str:
+        return validate_custom_rss_url(v)
+
+
+class CustomGitHubRepoItem(BaseModel):
+    repo: str = Field(..., min_length=3, max_length=140)
+    label: str = Field(default="", max_length=100)
+    track: Literal["algorithmic", "creative", "hybrid"] = "algorithmic"
+
+    @field_validator("repo")
+    @classmethod
+    def _check_repo(cls, v: str) -> str:
+        return validate_github_repo_slug(v)
+
+    @field_validator("label")
+    @classmethod
+    def _check_label(cls, v: str) -> str:
+        return (v or "").strip()
+
+
+class CustomSourcesUpdate(BaseModel):
+    rss_feeds: list[CustomRssFeedItem] | None = Field(default=None, max_length=60)
+    focus_topics: list[str] | None = Field(default=None, max_length=50)
+    github_watchlist: list[CustomGitHubRepoItem] | None = Field(default=None, max_length=50)
+
+    @field_validator("focus_topics")
+    @classmethod
+    def _check_focus_topics(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        return validate_focus_topics_list(v)

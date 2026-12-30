@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from backend.config import AppSettings, load_settings
 from backend.ingest.base import download_thumbnail
 from backend.pipeline.scorer_stage2 import run_stage2_scoring
+from backend.security.dpapi import is_dpapi_blob, is_dpapi_supported, unprotect_secret
 from backend.storage.repository import Repository
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -181,10 +182,26 @@ def test_settings_api_masks_secrets_and_preserves_on_masked_post(
     assert raw_gemini not in r_post.text
 
     persisted = yaml.safe_load(isolated_env["settings_path"].read_text(encoding="utf-8"))
-    assert persisted["gemini_api_key"] == raw_gemini
-    assert persisted["openai_api_key"] == raw_openai
-    assert persisted["github_token"] == raw_github
-    assert persisted["x_api_key"] == raw_x
+    if is_dpapi_supported():
+        for key_name, raw_val in (
+            ("gemini_api_key", raw_gemini),
+            ("openai_api_key", raw_openai),
+            ("github_token", raw_github),
+            ("x_api_key", raw_x),
+        ):
+            assert is_dpapi_blob(persisted[key_name]), f"{key_name} must be DPAPI-encrypted in settings.yaml"
+            assert persisted[key_name] != raw_val, f"{key_name} must not be stored in plaintext on Windows"
+            assert unprotect_secret(persisted[key_name]) == raw_val
+        reloaded = load_settings()
+        assert reloaded.gemini_api_key == raw_gemini
+        assert reloaded.openai_api_key == raw_openai
+        assert reloaded.github_token == raw_github
+        assert reloaded.x_api_key == raw_x
+    else:
+        assert persisted["gemini_api_key"] == raw_gemini
+        assert persisted["openai_api_key"] == raw_openai
+        assert persisted["github_token"] == raw_github
+        assert persisted["x_api_key"] == raw_x
     assert persisted["daily_limit"] == 20
 
 
