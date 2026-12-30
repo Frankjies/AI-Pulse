@@ -90,15 +90,16 @@ $PyInstallerArgs = @(
     "--onedir",
     "--windowed",
     "--name", "AI-Pulse",
+    "--paths", $ProjectDir,
     "--specpath", $BuildDir,
     "--icon", $IconPath,
-    "--add-data", "config\watchlist.yaml;config",
-    "--add-data", "config\tier1_labs.yaml;config",
-    "--add-data", "config\feeds.yaml;config",
-    "--add-data", "config\settings.example.yaml;config",
-    "--add-data", "assets\ai_pulse_logo.png;assets",
-    "--add-data", "assets\ai_pulse.ico;assets",
-    "--add-data", "backend\static;backend\static",
+    "--add-data", "$(Join-Path $ProjectDir 'config\watchlist.yaml');config",
+    "--add-data", "$(Join-Path $ProjectDir 'config\tier1_labs.yaml');config",
+    "--add-data", "$(Join-Path $ProjectDir 'config\feeds.yaml');config",
+    "--add-data", "$(Join-Path $ProjectDir 'config\settings.example.yaml');config",
+    "--add-data", "$(Join-Path $ProjectDir 'assets\ai_pulse_logo.png');assets",
+    "--add-data", "$(Join-Path $ProjectDir 'assets\ai_pulse.ico');assets",
+    "--add-data", "$(Join-Path $ProjectDir 'backend\static');backend\static",
     "--collect-all", "webview",
     "--collect-all", "pythonnet",
     "--collect-all", "clr_loader",
@@ -109,7 +110,7 @@ $PyInstallerArgs = @(
     "--hidden-import", "pystray._win32",
     "--hidden-import", "winotify",
     "--collect-submodules", "backend",
-    "backend\main.py"
+    (Join-Path $ProjectDir "backend\main.py")
 )
 
 & $PythonExe @PyInstallerArgs
@@ -241,8 +242,20 @@ if (-not $SkipSmokeTest) {
         }
 
         if (-not $SmokeOk) {
+            $SmokeLog = Join-Path $SmokeAppDir "data\logs\desktop.log"
+            if (Test-Path $SmokeLog) {
+                Write-Host "--- Smoke test desktop.log tail ---" -ForegroundColor DarkYellow
+                Get-Content -Path $SmokeLog -Tail 40 | Write-Host
+            }
             throw "Smoke test failed for $StatusUrl within 25s. Last error: $LastError"
         }
+    } catch {
+        $SmokeLog = Join-Path $SmokeAppDir "data\logs\desktop.log"
+        if (Test-Path $SmokeLog) {
+            Write-Host "--- Smoke test desktop.log tail ---" -ForegroundColor DarkYellow
+            Get-Content -Path $SmokeLog -Tail 40 | Write-Host
+        }
+        throw
     } finally {
         if ($SmokeProc -and -not $SmokeProc.HasExited) {
             Stop-Process -Id $SmokeProc.Id -Force -ErrorAction SilentlyContinue
