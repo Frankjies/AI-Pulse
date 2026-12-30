@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query
+import httpx
 
 from backend.api.schemas import CustomSourcesUpdate, SettingsUpdate, SyncRequest
 from backend.config import (
@@ -24,6 +25,7 @@ from backend.config import (
     save_settings,
 )
 from backend.pipeline.runner import datetime_tag, run_daily_pipeline, sync_tracker
+from backend.pipeline.scorer_stage2 import _build_direct_async_client, is_direct_cn_llm_host
 from backend.storage.repository import Repository
 
 logger = logging.getLogger("ai_pulse.api.system")
@@ -237,7 +239,19 @@ async def list_available_models() -> dict[str, Any]:
                 headers = {}
                 if settings.effective_openai_key():
                     headers["Authorization"] = f"Bearer {settings.effective_openai_key()}"
-                resp = await client.get(f"{base}/models", headers=headers)
+                try:
+                    resp = await client.get(f"{base}/models", headers=headers)
+                except (httpx.ProxyError, httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                    if settings.effective_proxy_url() and is_direct_cn_llm_host(base):
+                        logger.warning(
+                            "Proxied /models request to CN LLM host %s failed (%s); retrying direct",
+                            base,
+                            type(exc).__name__,
+                        )
+                        async with _build_direct_async_client(15.0) as direct_client:
+                            resp = await direct_client.get(f"{base}/models", headers=headers)
+                    else:
+                        raise
                 if resp.status_code != 200:
                     return {
                         "ok": False,
@@ -298,21 +312,42 @@ async def test_llm_connection() -> dict[str, Any]:
                     "error": "尚未保存 OpenAI 兼容 API Key（如使用本地 Ollama，请填写 http://127.0.0.1:11434/v1 并保存）。",
                 }
             timeout_sec = 45.0 if is_loopback_url(base_url) else 20.0
+            direct_used = False
+            model = (settings.openai_model or "gpt-4o-mini").strip()
+            headers = {"Content-Type": "application/json"}
+            if settings.effective_openai_key():
+                headers["Authorization"] = f"Bearer {settings.effective_openai_key()}"
+            payload: dict[str, Any] = {
+                "model": model,
+                "messages": [{"role": "user", "content": "Reply OK"}],
+                "max_tokens": 16,
+            }
+            if "reasoner" not in model.lower():
+                payload["temperature"] = 0.0
+
             async with build_async_client(settings, timeout=timeout_sec, target_url=base_url) as client:
-                model = (settings.openai_model or "gpt-4o-mini").strip()
-                headers = {"Content-Type": "application/json"}
-                if settings.effective_openai_key():
-                    headers["Authorization"] = f"Bearer {settings.effective_openai_key()}"
-                resp = await client.post(
-                    f"{base_url}/chat/completions",
-                    headers=headers,
-                    json={
-                        "model": model,
-                        "temperature": 0.0,
-                        "messages": [{"role": "user", "content": "Reply OK"}],
-                        "max_tokens": 16,
-                    },
-                )
+                try:
+                    resp = await client.post(
+                        f"{base_url}/chat/completions",
+                        headers=headers,
+                        json=payload,
+                    )
+                except (httpx.ProxyError, httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout) as exc:
+                    if settings.effective_proxy_url() and is_direct_cn_llm_host(base_url):
+                        logger.warning(
+                            "Proxied test-llm to CN LLM host %s failed (%s); retrying once via direct connection",
+                            base_url,
+                            type(exc).__name__,
+                        )
+                        direct_used = True
+                        async with _build_direct_async_client(timeout_sec) as direct_client:
+                            resp = await direct_client.post(
+                                f"{base_url}/chat/completions",
+                                headers=headers,
+                                json=payload,
+                            )
+                    else:
+                        raise
                 ms = int((time.perf_counter() - t0) * 1000)
                 if resp.status_code != 200:
                     return {
@@ -323,7 +358,16 @@ async def test_llm_connection() -> dict[str, Any]:
                     }
                 data = resp.json()
                 reply = str(((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
-                return {"ok": True, "provider": "openai", "model": model, "latency_ms": ms, "reply": reply[:120]}
+                res_payload: dict[str, Any] = {
+                    "ok": True,
+                    "provider": "openai",
+                    "model": model,
+                    "latency_ms": ms,
+                    "reply": reply[:120],
+                }
+                if direct_used:
+                    res_payload["direct_fallback"] = True
+                return res_payload
     except Exception as exc:
         ms = int((time.perf_counter() - t0) * 1000)
         return {"ok": False, "latency_ms": ms, "error": redact_secrets(f"{type(exc).__name__}: {exc}")}

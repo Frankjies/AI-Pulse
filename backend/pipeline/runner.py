@@ -139,6 +139,7 @@ class SyncProgressTracker:
             "stages": self._default_stages(),
             "last_completed_at": None,
             "error": None,
+            "warning": None,
         }
 
     @staticmethod
@@ -184,6 +185,7 @@ class SyncProgressTracker:
             self._state["progress"] = 8
             self._state["stages"] = self._default_stages(llm_label, output_language=output_language)
             self._state["error"] = None
+            self._state["warning"] = None
 
     def update_stage(
         self,
@@ -214,10 +216,17 @@ class SyncProgressTracker:
             if progress is not None:
                 self._state["progress"] = max(0, min(100, int(progress)))
 
-    def finish(self, error: str | None = None, output_language: str = "zh") -> None:
+    def finish(
+        self,
+        error: str | None = None,
+        output_language: str = "zh",
+        warning: str | None = None,
+    ) -> None:
         is_en = (output_language or "zh").strip().lower() == "en"
+        clean_warning = (warning or "").strip() or None
         with self._lock:
             self._state["running"] = False
+            self._state["warning"] = clean_warning
             if error:
                 self._state["stage"] = "error"
                 self._state["stage_label"] = "Sync failed" if is_en else "同步失败"
@@ -727,7 +736,21 @@ async def run_daily_pipeline(
         )
 
         # Step 4: Stage 2 Structured LLM Evaluator (Gemini 2.5 Flash / OpenAI / Local Fallback)
-        s2_metrics = await run_stage2_scoring(candidates, settings=settings, batch_size=5)
+        def _on_stage2_progress(pct: int, label: str) -> None:
+            sync_tracker.update_stage(
+                "fuse_score",
+                "running",
+                stage="scoring",
+                stage_label=label,
+                progress=pct,
+            )
+
+        s2_metrics = await run_stage2_scoring(
+            candidates,
+            settings=settings,
+            batch_size=5,
+            on_progress=_on_stage2_progress,
+        )
 
         # Step 5: MMR Diversity Rerank & Dual-Track Quota Selection
         selected = _mmr_select_dual_track(
@@ -779,6 +802,7 @@ async def run_daily_pipeline(
             repo.save_canonical_items(digest_date, storage_rows, reset_selection_for_date=True)
 
         fuse_ms = int((time.perf_counter() - t_fuse) * 1000)
+        fuse_warning = (s2_metrics.warning_message or "").strip() or None
         repo.record_source_run(
             run_id=run_id,
             stage="fuse_score",
@@ -789,7 +813,7 @@ async def run_daily_pipeline(
             completion_tokens=s2_metrics.completion_tokens,
             est_cost_cny=s2_metrics.est_cost_cny,
             error_message=(
-                None
+                fuse_warning
                 if selected
                 else (
                     "No curated items produced; check network or proxy settings"
@@ -803,9 +827,10 @@ async def run_daily_pipeline(
             "ok" if selected else "degraded",
             count=len(selected),
             duration_ms=fuse_ms,
+            error=fuse_warning,
             progress=100,
         )
-        sync_tracker.finish(output_language=output_lang)
+        sync_tracker.finish(output_language=output_lang, warning=fuse_warning)
 
         # Non-fatal Monday weekly auto-refresh (or first-time bootstrap when weekly_digests has 0 rows)
         if selected:
@@ -846,6 +871,7 @@ async def run_daily_pipeline(
             "selected_count": len(selected),
             "llm_model_used": s2_metrics.model_used,
             "est_cost_cny": s2_metrics.est_cost_cny,
+            "warning": fuse_warning or "",
         }
     except Exception as exc:
         safe_err = redact_secrets(str(exc))[:300]

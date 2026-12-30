@@ -770,3 +770,333 @@ def test_v02_frontend_dom_hooks_present() -> None:
     )
     for dom_id in required_ids:
         assert f'id="{dom_id}"' in html, f"Missing required v0.2 DOM hook id={dom_id!r} in index.html"
+
+
+# ==============================================================================
+# 9. DeepSeek & Stage-2 Resilience: Progress Callbacks, Circuit Breakers & CN Direct Fallback
+# ==============================================================================
+
+
+def test_stage2_live_progress_callbacks_monotonic_72_to_89(
+    make_canonical_entity: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """on_progress advances monotonically from 72 through 89 across Pass-1 triage (15/batch) and Pass-2 synthesis."""
+    import backend.pipeline.scorer_stage2 as s2_mod
+
+    candidates = [
+        make_canonical_entity(
+            canonical_id=f"ds_prog_{i:02d}",
+            primary_title=f"DeepSeek Candidate {i}",
+            score_velocity=55.0 + (i % 35),
+            score_pedigree=65.0,
+            score_resonance=45.0,
+        )
+        for i in range(40)
+    ]
+    settings = AppSettings(
+        llm_provider="openai",
+        openai_base_url="https://api.deepseek.com/v1",
+        openai_model="deepseek-chat",
+        openai_api_key="sk-deepseek-progress-test-1234",
+        daily_limit=16,
+    )
+
+    triage_sizes: list[int] = []
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        sys_txt = body["messages"][0]["content"]
+        user_txt = body["messages"][1]["content"]
+        arr_start = user_txt.index("\n[") + 1
+        batch_items = json.loads(user_txt[arr_start:])
+
+        if "初筛评委" in sys_txt:
+            assert body.get("max_tokens") == 1200
+            triage_sizes.append(len(batch_items))
+            out = [
+                {
+                    "canonical_id": it["canonical_id"],
+                    "track": "algorithmic",
+                    "algorithmic_depth": 8.2,
+                    "creative_fun_factor": 7.1,
+                    "slop_penalty": 0.0,
+                }
+                for it in batch_items
+            ]
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": json.dumps({"items": out})}}],
+                    "usage": {"prompt_tokens": 180, "completion_tokens": 90},
+                },
+            )
+        assert body.get("max_tokens") == 3200
+        out = [
+            {
+                "canonical_id": it["canonical_id"],
+                "title_zh": f"深度精编：{it['canonical_id']}",
+                "one_liner": "通过 DeepSeek 深度精编生成的一句话看点。",
+                "why_it_matters": ["亮点一", "亮点二", "亮点三"],
+                "mechanism_note": "采用稀疏注意力与动态路由机制。",
+                "track": "algorithmic",
+                "sub_tags": ["推理加速"],
+                "repro_difficulty": 2,
+                "repro_note": "单卡可复现",
+                "read_time_min": 3,
+                "art_seed": "kernel",
+                "algorithmic_depth": 8.5,
+                "creative_fun_factor": 7.4,
+                "slop_penalty": 0.0,
+            }
+            for it in batch_items
+        ]
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps({"items": out}, ensure_ascii=False)}}],
+                "usage": {"prompt_tokens": 420, "completion_tokens": 260},
+            },
+        )
+
+    monkeypatch.setattr(
+        s2_mod,
+        "build_async_client",
+        lambda s, timeout=45.0, headers=None, target_url=None: httpx.AsyncClient(
+            transport=httpx.MockTransport(_handler), timeout=timeout
+        ),
+    )
+
+    events: list[tuple[int, str]] = []
+    metrics = asyncio.run(
+        s2_mod.run_stage2_scoring(
+            candidates,
+            settings=settings,
+            batch_size=5,
+            on_progress=lambda pct, label: events.append((pct, label)),
+        )
+    )
+
+    assert sorted(triage_sizes, reverse=True) == [15, 15, 10]
+    assert metrics.warning_message == ""
+    assert metrics.batches_ok == 6
+    assert len(events) >= 9
+    pcts = [p for p, _ in events]
+    assert pcts[0] == 72
+    assert pcts[-1] == 89
+    assert pcts == sorted(pcts), f"Progress must be monotonically non-decreasing, got {pcts}"
+    assert any("初筛候选" in lbl and "deepseek-chat" in lbl for _, lbl in events)
+    assert any("深度精编精选" in lbl and "deepseek-chat" in lbl for _, lbl in events)
+
+
+def test_stage2_fatal_402_trips_circuit_breaker_immediately(
+    make_canonical_entity: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DeepSeek HTTP 402 (Insufficient Balance) trips the circuit breaker immediately and falls back cleanly."""
+    import backend.pipeline.scorer_stage2 as s2_mod
+
+    # 90 candidates -> 6 Pass-1 triage batches + 6 Pass-2 synthesis batches = 12 batches without circuit breaker
+    candidates = [
+        make_canonical_entity(
+            canonical_id=f"ds_402_{i:02d}",
+            primary_title=f"Candidate Project {i}",
+        )
+        for i in range(90)
+    ]
+    settings = AppSettings(
+        llm_provider="openai",
+        openai_base_url="https://api.deepseek.com/v1",
+        openai_model="deepseek-chat",
+        openai_api_key="sk-deepseek-empty-balance-402",
+        daily_limit=16,
+    )
+
+    http_calls = {"count": 0}
+
+    def _handler_402(request: httpx.Request) -> httpx.Response:
+        http_calls["count"] += 1
+        return httpx.Response(402, json={"error": {"message": "Insufficient Balance"}})
+
+    monkeypatch.setattr(
+        s2_mod,
+        "build_async_client",
+        lambda s, timeout=45.0, headers=None, target_url=None: httpx.AsyncClient(
+            transport=httpx.MockTransport(_handler_402), timeout=timeout
+        ),
+    )
+
+    metrics = asyncio.run(s2_mod.run_stage2_scoring(candidates, settings=settings, batch_size=5))
+
+    # Must short-circuit at or below concurrency cap (Semaphore(4)) instead of firing all 12 batches!
+    assert http_calls["count"] <= 4, f"Expected <= 4 HTTP calls after 402 circuit break, got {http_calls['count']}"
+    assert "402" in metrics.warning_message
+    assert metrics.model_used == "local-heuristic-fallback"
+    assert metrics.batches_ok == 0
+    assert all(c.title_zh and c.one_liner and c.score_final > 0.0 for c in candidates)
+
+
+def test_stage2_three_consecutive_read_timeouts_trip_circuit_breaker(
+    make_canonical_entity: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """3 consecutive httpx.ReadTimeout failures trip the circuit breaker and short-circuit remaining batches."""
+    import backend.pipeline.scorer_stage2 as s2_mod
+
+    # 30 candidates -> 6 Pass-2 batches of 5 (no Pass-1 triage so each batch is 5 items)
+    # Use a non-CN host without proxy so direct fallback is not triggered
+    candidates = [
+        make_canonical_entity(
+            canonical_id=f"timeout_cand_{i:02d}",
+            primary_title=f"Timeout Candidate {i}",
+        )
+        for i in range(30)
+    ]
+    settings = AppSettings(
+        llm_provider="openai",
+        openai_base_url="https://api.openai.com/v1",
+        openai_model="gpt-4o-mini",
+        openai_api_key="sk-timeout-breaker-test-999",
+    )
+
+    http_calls = {"count": 0}
+
+    def _timeout_handler(request: httpx.Request) -> httpx.Response:
+        http_calls["count"] += 1
+        raise httpx.ReadTimeout("Timed out waiting for response", request=request)
+
+    monkeypatch.setattr(
+        s2_mod,
+        "build_async_client",
+        lambda s, timeout=45.0, headers=None, target_url=None: httpx.AsyncClient(
+            transport=httpx.MockTransport(_timeout_handler), timeout=timeout
+        ),
+    )
+
+    # Also patch asyncio.sleep to zero in case anything sleeps
+    async def _no_sleep(_delay: float) -> None:
+        return None
+
+    monkeypatch.setattr(asyncio, "sleep", _no_sleep)
+
+    metrics = asyncio.run(s2_mod.run_stage2_scoring(candidates, settings=settings, batch_size=5))
+
+    # 6 batches total, Semaphore(4): first 3-4 fail with ReadTimeout (1 call each, no ReadTimeout double-retry),
+    # remaining batches short-circuit with 0 HTTP calls!
+    assert http_calls["count"] <= 4, f"Expected <= 4 HTTP calls after 3-strike timeout breaker, got {http_calls['count']}"
+    assert metrics.batches_ok == 0
+    assert metrics.batches_fallback == 6
+    assert metrics.model_used == "local-heuristic-fallback"
+    assert "3" in metrics.warning_message
+    assert all(c.llm_model_used == "local-heuristic-fallback" and c.title_zh for c in candidates)
+
+
+def test_stage2_deepseek_proxy_connect_error_falls_back_to_direct_connect(
+    client: TestClient,
+    write_settings: Callable[..., AppSettings],
+    make_canonical_entity: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When proxy fails with ConnectError on api.deepseek.com, Stage 2 and /api/system/test-llm retry direct and succeed."""
+    import backend.pipeline.scorer_stage2 as s2_mod
+
+    settings = write_settings(
+        llm_provider="openai",
+        openai_base_url="https://api.deepseek.com/v1",
+        openai_model="deepseek-chat",
+        openai_api_key="sk-deepseek-direct-fallback-test",
+        proxy_url="http://127.0.0.1:7897",
+    )
+    ent = make_canonical_entity(canonical_id="ds_direct_1", primary_title="DirectFallback Kernel")
+
+    proxied_calls = {"count": 0}
+    direct_calls = {"count": 0}
+
+    def _proxied_fail_handler(request: httpx.Request) -> httpx.Response:
+        proxied_calls["count"] += 1
+        raise httpx.ConnectError("Proxy connection failed", request=request)
+
+    def _direct_ok_handler(request: httpx.Request) -> httpx.Response:
+        direct_calls["count"] += 1
+        body = json.loads(request.content.decode("utf-8"))
+        # Distinguish test-llm tiny ping vs Stage-2 synthesis
+        if body.get("max_tokens") == 16:
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": "OK"}}]},
+            )
+        eval_payload = {
+            "items": [
+                {
+                    "canonical_id": "ds_direct_1",
+                    "title_zh": "直连兜底成功：DeepSeek 高速精评",
+                    "one_liner": "代理故障时自动切换直连 DeepSeek API 并成功返回。",
+                    "why_it_matters": ["绕过失效代理", "稳定直连", "自动恢复"],
+                    "mechanism_note": "检测国内 LLM 域名后在代理失败时自动使用 trust_env=False 直连重试。",
+                    "track": "algorithmic",
+                    "sub_tags": ["高可用"],
+                    "repro_difficulty": 1,
+                    "repro_note": "开箱即用",
+                    "read_time_min": 2,
+                    "art_seed": "kernel",
+                    "algorithmic_depth": 8.6,
+                    "creative_fun_factor": 7.5,
+                    "slop_penalty": 0.0,
+                }
+            ]
+        }
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps(eval_payload, ensure_ascii=False)}}],
+                "usage": {"prompt_tokens": 210, "completion_tokens": 140},
+            },
+        )
+
+    monkeypatch.setattr(
+        s2_mod,
+        "build_async_client",
+        lambda s, timeout=45.0, headers=None, target_url=None: httpx.AsyncClient(
+            transport=httpx.MockTransport(_proxied_fail_handler), timeout=timeout
+        ),
+    )
+    monkeypatch.setattr(
+        s2_mod,
+        "_build_direct_async_client",
+        lambda timeout=45.0: httpx.AsyncClient(
+            transport=httpx.MockTransport(_direct_ok_handler), timeout=timeout, trust_env=False
+        ),
+    )
+
+    # 1. Stage-2 scoring automatically falls back to direct connection and succeeds
+    metrics = asyncio.run(s2_mod.run_stage2_scoring([ent], settings=settings))
+    assert proxied_calls["count"] == 1
+    assert direct_calls["count"] == 1
+    assert metrics.batches_ok == 1
+    assert metrics.warning_message == ""
+    assert ent.title_zh == "直连兜底成功：DeepSeek 高速精评"
+    assert ent.llm_model_used == "deepseek-chat"
+
+    # 2. /api/system/test-llm also falls back to direct connection and succeeds
+    monkeypatch.setattr(
+        ingest_base_mod,
+        "build_async_client",
+        lambda s, timeout=20.0, headers=None, target_url=None: httpx.AsyncClient(
+            transport=httpx.MockTransport(_proxied_fail_handler), timeout=timeout
+        ),
+    )
+    monkeypatch.setattr(
+        routes_system_mod,
+        "_build_direct_async_client",
+        lambda timeout=20.0: httpx.AsyncClient(
+            transport=httpx.MockTransport(_direct_ok_handler), timeout=timeout, trust_env=False
+        ),
+    )
+    r_test = client.post("/api/system/test-llm")
+    assert r_test.status_code == 200
+    t_data = r_test.json()
+    assert t_data["ok"] is True
+    assert t_data["direct_fallback"] is True
+    assert t_data["reply"] == "OK"
+    assert proxied_calls["count"] == 2
+    assert direct_calls["count"] == 2

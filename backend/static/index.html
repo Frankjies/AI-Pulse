@@ -5740,6 +5740,7 @@
           'sync.errorPrefix': '同步出错：{err}',
           'sync.doneHeading': '上次全源同步完成：{time}',
           'sync.doneDetail': '共采集 {count} 条源线索，最终产出精选日报；随时可点击右上角重新触发。',
+          'sync.doneWarningDetail': '共采集 {count} 条源线索（已降级本地摘要）：{warn}',
           'sync.neverHeading': '尚未执行过全源同步',
           'sync.neverDetail': '点击右上角「立即抓取今日真实信号」开始首次实时多源采集。',
           'sync.stepError': '异常：{err}',
@@ -5980,6 +5981,7 @@
           'toast.restored': '已恢复「{title}」正常排序',
           'toast.opFail': '操作失败：{err}',
           'toast.syncPartialFail': '同步未完全成功：{err}',
+          'toast.syncDoneWarning': '同步完成（已降级）：{warn}',
           'toast.syncDone': '全源同步完成 · 已自动刷新今日精选信号',
           'toast.syncPollFail': '获取同步进度失败：{err}',
           'toast.syncAlreadyRunning': '已有同步任务正在运行中…',
@@ -6338,6 +6340,7 @@
           'sync.errorPrefix': 'Sync error: {err}',
           'sync.doneHeading': 'Last full sync completed: {time}',
           'sync.doneDetail': 'Collected {count} raw leads into your curated edition; click above to re-run anytime.',
+          'sync.doneWarningDetail': 'Collected {count} raw leads (local fallback): {warn}',
           'sync.neverHeading': 'No full sync run yet',
           'sync.neverDetail': 'Click "Run Live Signal Sync" above to start your first multi-source collection.',
           'sync.stepError': 'Error: {err}',
@@ -6578,6 +6581,7 @@
           'toast.restored': 'Restored ranking for "{title}"',
           'toast.opFail': 'Action failed: {err}',
           'toast.syncPartialFail': 'Sync finished with error: {err}',
+          'toast.syncDoneWarning': 'Sync complete (fallback): {warn}',
           'toast.syncDone': 'Sync complete · Refreshed today\'s curated signals',
           'toast.syncPollFail': 'Failed to poll sync status: {err}',
           'toast.syncAlreadyRunning': 'A sync task is already running…',
@@ -7238,19 +7242,20 @@
         return SOURCE_LABELS[key] || String(key || '').toUpperCase();
       }
 
-      function showToast(msg, isError) {
+      function showToast(msg, isError, durationMs) {
         const stack = document.getElementById('toastStack');
         const el = document.createElement('div');
         el.className = 'toast';
         const dotColor = isError ? 'var(--accent-creative)' : 'var(--accent-breakout)';
         el.innerHTML = `<span style="width:7px;height:7px;border-radius:50%;background:${dotColor};flex-shrink:0;"></span><span>${escHtml(msg)}</span>`;
         stack.appendChild(el);
+        const ttl = Number(durationMs) > 0 ? Number(durationMs) : 2800;
         setTimeout(() => {
           el.style.opacity = '0';
           el.style.transform = 'translateY(8px)';
           el.style.transition = 'all 0.22s ease';
           setTimeout(() => el.remove(), 240);
-        }, 2800);
+        }, ttl);
       }
 
       function copyToClipboard(text, successMsg) {
@@ -10066,8 +10071,9 @@
           : DEFAULT_SYNC_STAGES;
         const activeStageObj = stages.find(s => s.status === 'running') || stages.slice().reverse().find(s => s.status === 'ok');
         const rawStageLabel = (syncData && syncData.stage_label) || '';
-        const stageLabel = (state.lang === 'en' && running && activeStageObj)
-          ? getSyncStageName(activeStageObj)
+        const hasValidEnLabel = Boolean(rawStageLabel) && !/[\u4e00-\u9fff]/.test(rawStageLabel);
+        const stageLabel = (state.lang === 'en' && running)
+          ? (hasValidEnLabel ? rawStageLabel : (activeStageObj ? getSyncStageName(activeStageObj) : t('sync.runningLabel')))
           : (rawStageLabel && !(state.lang === 'en' && /[\u4e00-\u9fff]/.test(rawStageLabel))
             ? rawStageLabel
             : (running ? t('sync.runningLabel') : t('sync.idleLabel')));
@@ -10142,7 +10148,9 @@
         } else if (syncData && syncData.last_completed_at) {
           heading.textContent = t('sync.doneHeading', { time: syncData.last_completed_at.replace('T', ' ').slice(0, 19) });
           const totalCount = stages.filter(s => s.key !== 'fuse_score').reduce((acc, s) => acc + Number(s.count || 0), 0);
-          detail.textContent = t('sync.doneDetail', { count: totalCount });
+          detail.textContent = syncData.warning
+            ? t('sync.doneWarningDetail', { count: totalCount, warn: syncData.warning })
+            : t('sync.doneDetail', { count: totalCount });
         } else {
           heading.textContent = t('sync.neverHeading');
           detail.textContent = t('sync.neverDetail');
@@ -10180,7 +10188,9 @@
             if (wasRunning) {
               state.wasSyncRunning = false;
               if (data.error) {
-                showToast(t('toast.syncPartialFail', { err: data.error }), true);
+                showToast(t('toast.syncPartialFail', { err: data.error }), true, 6500);
+              } else if (data.warning) {
+                showToast(t('toast.syncDoneWarning', { warn: data.warning }), true, 7500);
               } else {
                 showToast(t('toast.syncDone'));
               }

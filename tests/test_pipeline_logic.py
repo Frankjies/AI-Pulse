@@ -350,7 +350,7 @@ def test_stage2_two_pass_gemini_funnel_over_32_candidates(
     make_canonical_entity: Callable[..., CanonicalEntity],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """When >32 candidates enter Stage 2, Pass 1 compact triage runs (10/batch), then Pass 2 deep synthesis on Top N."""
+    """When >32 candidates enter Stage 2, Pass 1 compact triage runs (15/batch), then Pass 2 deep synthesis on Top N."""
     candidates = [
         make_canonical_entity(
             canonical_id=f"cand_{i:02d}",
@@ -425,8 +425,8 @@ def test_stage2_two_pass_gemini_funnel_over_32_candidates(
 
     metrics = asyncio.run(run_stage2_scoring(candidates, settings=settings, batch_size=5))
 
-    # 36 candidates -> Pass 1 in batches of 10: [10, 10, 10, 6]
-    assert sorted(triage_batch_sizes, reverse=True) == [10, 10, 10, 6]
+    # 36 candidates -> Pass 1 in batches of 15: [15, 15, 6]
+    assert sorted(triage_batch_sizes, reverse=True) == [15, 15, 6]
     # deep_cap = max(24, daily_limit + 10) = 26 -> Pass 2 in batches of 5: [5, 5, 5, 5, 5, 1]
     assert sorted(synthesis_batch_sizes, reverse=True) == [5, 5, 5, 5, 5, 1]
     assert sum(synthesis_batch_sizes) == 26

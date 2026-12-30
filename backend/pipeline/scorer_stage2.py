@@ -6,14 +6,16 @@ import asyncio
 import json
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from pydantic import BaseModel, Field
 
 from backend.config import AppSettings, is_loopback_url, redact_secrets
-from backend.ingest.base import build_async_client, request_with_retry
+from backend.ingest.base import USER_AGENT, build_async_client, request_with_retry
 from backend.pipeline.canonicalizer import CanonicalEntity
 from backend.storage.repository import ALLOWED_ART_SEEDS
 
@@ -153,6 +155,99 @@ class Stage2Metrics:
     model_used: str = "local-heuristic-fallback"
     batches_ok: int = 0
     batches_fallback: int = 0
+    warning_message: str = ""
+
+
+TRIAGE_BATCH_SIZE = 15
+_CONSECUTIVE_FAILURE_LIMIT = 3
+_DIRECT_CN_LLM_HOSTS: tuple[str, ...] = (
+    "api.deepseek.com",
+    "api.siliconflow.cn",
+    "open.bigmodel.cn",
+    "dashscope.aliyuncs.com",
+    "api.moonshot.cn",
+    "ark.cn-beijing.volces.com",
+)
+
+
+def is_direct_cn_llm_host(url: str) -> bool:
+    """Return True if url targets a Mainland China LLM host that may fail through outbound proxies."""
+    v = (url or "").strip()
+    if not v:
+        return False
+    try:
+        host = (urlparse(v).hostname or "").strip().lower().rstrip(".")
+        return any(host == h or host.endswith("." + h) for h in _DIRECT_CN_LLM_HOSTS)
+    except Exception:
+        return False
+
+
+def _build_direct_async_client(timeout: float) -> httpx.AsyncClient:
+    """Create a non-proxied direct httpx.AsyncClient (trust_env=False) for CN LLM fallback."""
+    return httpx.AsyncClient(
+        timeout=httpx.Timeout(timeout, connect=min(10.0, timeout)),
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json, text/html, */*"},
+        follow_redirects=True,
+        trust_env=False,
+    )
+
+
+class _FatalLLMError(RuntimeError):
+    """Unrecoverable LLM HTTP error (401/402/403/404) that immediately trips the Stage-2 circuit breaker."""
+
+    def __init__(self, status_code: int, raw_detail: str, user_reason: str) -> None:
+        super().__init__(raw_detail)
+        self.status_code = status_code
+        self.user_reason = user_reason
+
+
+def _provider_display_label(use_gemini: bool, base_url: str = "", model: str = "") -> str:
+    if use_gemini:
+        return "Gemini API"
+    low = f"{base_url} {model}".lower()
+    if "deepseek" in low:
+        return "DeepSeek/API"
+    return "OpenAI-Compat API"
+
+
+def _format_fatal_llm_reason(status_code: int, provider_label: str, output_lang: str) -> str:
+    is_en = (output_lang or "zh").strip().lower() == "en"
+    if status_code == 401:
+        return (
+            f"{provider_label} returned HTTP 401 (Invalid API Key); switched to local fallback"
+            if is_en
+            else f"{provider_label} 返回 401（API Key 无效或未授权），已自动切换本地规则摘要"
+        )
+    if status_code == 402:
+        return (
+            f"{provider_label} returned HTTP 402 (Insufficient Balance); switched to local fallback"
+            if is_en
+            else f"{provider_label} 返回 402（账户余额不足），已自动切换本地规则摘要"
+        )
+    if status_code == 403:
+        return (
+            f"{provider_label} returned HTTP 403 (Access Forbidden); switched to local fallback"
+            if is_en
+            else f"{provider_label} 返回 403（访问被拒绝或权限不足），已自动切换本地规则摘要"
+        )
+    if status_code == 404:
+        return (
+            f"{provider_label} returned HTTP 404 (Invalid model or endpoint); switched to local fallback"
+            if is_en
+            else f"{provider_label} 返回 404（模型名称或 API 地址无效），已自动切换本地规则摘要"
+        )
+    return (
+        f"{provider_label} returned HTTP {status_code}; switched to local fallback"
+        if is_en
+        else f"{provider_label} 返回 HTTP {status_code}，已自动切换本地规则摘要"
+    )
+
+
+def _format_consecutive_failure_reason(output_lang: str) -> str:
+    is_en = (output_lang or "zh").strip().lower() == "en"
+    if is_en:
+        return "LLM timed out 3 batches in a row; switched to local fallback (check network/proxy/API status)"
+    return "LLM 连续 3 批请求超时或连接失败，已自动降级为本地摘要（请检查网络/代理或 API 状态）"
 
 
 def _infer_art_seed(text: str) -> str:
@@ -567,32 +662,89 @@ async def _post_openai_chat_completions(
     base_url: str,
     headers: dict[str, str],
     body: dict[str, Any],
+    *,
+    settings: AppSettings | None = None,
+    timeout: float = 45.0,
 ) -> httpx.Response:
-    resp = await request_with_retry(
-        client,
-        "POST",
-        f"{base_url}/chat/completions",
-        headers=headers,
-        json=body,
-        retries=2,
-        backoff_base=1.5,
+    url = f"{base_url}/chat/completions"
+    model_lower = str(body.get("model") or "").lower()
+    is_reasoner = "reasoner" in model_lower
+    can_direct_fallback = bool(
+        settings is not None
+        and settings.effective_proxy_url()
+        and is_direct_cn_llm_host(base_url)
     )
-    if resp.status_code in (400, 422) and "response_format" in body:
-        logger.info(
-            "OpenAI-compat endpoint returned HTTP %d with response_format; retrying once without response_format",
-            resp.status_code,
+
+    async def _post_with_retry(
+        active_client: httpx.AsyncClient,
+        payload: dict[str, Any],
+        *,
+        retries: int,
+    ) -> httpx.Response:
+        last_exc: Exception | None = None
+        for attempt in range(retries):
+            try:
+                resp = await active_client.post(url, headers=headers, json=payload)
+                if resp.status_code in (429, 500, 502, 503, 504) and attempt < retries - 1:
+                    retry_after = resp.headers.get("Retry-After")
+                    if retry_after and retry_after.isdigit():
+                        delay = min(10.0, float(retry_after))
+                    else:
+                        delay = 1.5 * (2 ** attempt)
+                    await asyncio.sleep(delay)
+                    continue
+                return resp
+            except httpx.ReadTimeout:
+                # Never double-retry a full read timeout on the same client
+                raise
+            except (httpx.ProxyError, httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                # For Mainland China LLM hosts behind a proxy, fail over to direct connect immediately
+                if can_direct_fallback and active_client is client:
+                    raise
+                last_exc = exc
+                if attempt < retries - 1:
+                    await asyncio.sleep(1.5 * (2 ** attempt))
+                else:
+                    raise
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                last_exc = exc
+                if attempt < retries - 1:
+                    await asyncio.sleep(1.5 * (2 ** attempt))
+                else:
+                    raise
+        if last_exc:
+            raise last_exc
+        raise RuntimeError(f"HTTP request failed for {url}")
+
+    async def _post_with_compat_retry(active_client: httpx.AsyncClient) -> httpx.Response:
+        resp = await _post_with_retry(active_client, body, retries=2)
+        can_strip_rf = "response_format" in body
+        can_strip_temp = is_reasoner and "temperature" in body
+        if resp.status_code in (400, 422) and (can_strip_rf or can_strip_temp):
+            logger.info(
+                "OpenAI-compat endpoint returned HTTP %d; retrying once without response_format%s",
+                resp.status_code,
+                "/temperature" if can_strip_temp else "",
+            )
+            strip_keys = {"response_format"}
+            if is_reasoner:
+                strip_keys.add("temperature")
+            fallback_body = {k: v for k, v in body.items() if k not in strip_keys}
+            resp = await _post_with_retry(active_client, fallback_body, retries=1)
+        return resp
+
+    try:
+        return await _post_with_compat_retry(client)
+    except (httpx.ProxyError, httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout) as exc:
+        if not can_direct_fallback:
+            raise
+        logger.warning(
+            "Proxied request to CN LLM host %s failed (%s); retrying once via direct connection (no proxy)",
+            base_url,
+            type(exc).__name__,
         )
-        fallback_body = {k: v for k, v in body.items() if k != "response_format"}
-        resp = await request_with_retry(
-            client,
-            "POST",
-            f"{base_url}/chat/completions",
-            headers=headers,
-            json=fallback_body,
-            retries=1,
-            backoff_base=1.5,
-        )
-    return resp
+        async with _build_direct_async_client(timeout) as direct_client:
+            return await _post_with_compat_retry(direct_client)
 
 
 async def _call_triage_batch(
@@ -600,8 +752,10 @@ async def _call_triage_batch(
     settings: AppSettings,
     batch: list[CanonicalEntity],
     use_gemini: bool,
+    *,
+    timeout: float = 45.0,
 ) -> tuple[dict[str, LLMTriageScore], int, int]:
-    """Pass 1 compact triage call (10 items/batch, ~35 output tokens/item)."""
+    """Pass 1 compact triage call (15 items/batch, ~35 output tokens/item)."""
     output_lang = getattr(settings, "output_language", "zh") or "zh"
     triage_sys_prompt = TRIAGE_SYSTEM_PROMPT_EN if output_lang == "en" else TRIAGE_SYSTEM_PROMPT
     user_prompt = _build_triage_prompt(batch, settings.user_focus_topics, output_language=output_lang)
@@ -617,6 +771,13 @@ async def _call_triage_batch(
         resp = await _post_gemini_with_failover(
             client, base, model, api_key, body, stage_label="triage"
         )
+        if resp.status_code in (401, 403, 404):
+            raw_detail = redact_secrets(f"Gemini Triage HTTP {resp.status_code}: {resp.text[:240]}")
+            raise _FatalLLMError(
+                resp.status_code,
+                raw_detail,
+                _format_fatal_llm_reason(resp.status_code, "Gemini API", output_lang),
+            )
         if resp.status_code != 200:
             raise RuntimeError(redact_secrets(f"Gemini Triage HTTP {resp.status_code}: {resp.text[:240]}"))
         data = resp.json()
@@ -631,7 +792,7 @@ async def _call_triage_batch(
         headers = {"Content-Type": "application/json"}
         if settings.effective_openai_key():
             headers["Authorization"] = f"Bearer {settings.effective_openai_key()}"
-        body = {
+        body: dict[str, Any] = {
             "model": model,
             "temperature": 0.2,
             "response_format": {"type": "json_object"},
@@ -640,7 +801,19 @@ async def _call_triage_batch(
                 {"role": "user", "content": user_prompt},
             ],
         }
-        resp = await _post_openai_chat_completions(client, base_url, headers, body)
+        if "reasoner" not in model.lower():
+            body["max_tokens"] = 1200
+        resp = await _post_openai_chat_completions(
+            client, base_url, headers, body, settings=settings, timeout=timeout
+        )
+        if resp.status_code in (401, 402, 403, 404):
+            raw_detail = redact_secrets(f"OpenAI Triage HTTP {resp.status_code}: {resp.text[:240]}")
+            provider_label = _provider_display_label(False, base_url=base_url, model=model)
+            raise _FatalLLMError(
+                resp.status_code,
+                raw_detail,
+                _format_fatal_llm_reason(resp.status_code, provider_label, output_lang),
+            )
         if resp.status_code != 200:
             raise RuntimeError(redact_secrets(f"OpenAI Triage HTTP {resp.status_code}: {resp.text[:240]}"))
         data = resp.json()
@@ -742,6 +915,13 @@ async def _call_gemini_batch(
     resp = await _post_gemini_with_failover(
         client, base, model, api_key, body, stage_label="synthesis"
     )
+    if resp.status_code in (401, 403, 404):
+        raw_detail = redact_secrets(f"Gemini API HTTP {resp.status_code}: {resp.text[:300]}")
+        raise _FatalLLMError(
+            resp.status_code,
+            raw_detail,
+            _format_fatal_llm_reason(resp.status_code, "Gemini API", output_lang),
+        )
     if resp.status_code != 200:
         raise RuntimeError(redact_secrets(f"Gemini API HTTP {resp.status_code}: {resp.text[:300]}"))
 
@@ -774,6 +954,8 @@ async def _call_openai_compat_batch(
     client: httpx.AsyncClient,
     settings: AppSettings,
     batch: list[CanonicalEntity],
+    *,
+    timeout: float = 45.0,
 ) -> tuple[dict[str, LLMItemEvaluation], int, int]:
     """Call an OpenAI-compatible chat/completions endpoint (DeepSeek / Ollama / OpenAI / Qwen)."""
     base_url = (settings.openai_base_url or "https://api.openai.com/v1").rstrip("/")
@@ -787,7 +969,7 @@ async def _call_openai_compat_batch(
     output_lang = getattr(settings, "output_language", "zh") or "zh"
     sys_prompt = SYSTEM_PROMPT_EN if output_lang == "en" else SYSTEM_PROMPT
 
-    body = {
+    body: dict[str, Any] = {
         "model": model,
         "temperature": 0.25,
         "response_format": {"type": "json_object"},
@@ -796,8 +978,20 @@ async def _call_openai_compat_batch(
             {"role": "user", "content": _build_batch_user_prompt(batch, output_language=output_lang)},
         ],
     }
+    if "reasoner" not in model.lower():
+        body["max_tokens"] = 3200
 
-    resp = await _post_openai_chat_completions(client, base_url, headers, body)
+    resp = await _post_openai_chat_completions(
+        client, base_url, headers, body, settings=settings, timeout=timeout
+    )
+    if resp.status_code in (401, 402, 403, 404):
+        raw_detail = redact_secrets(f"OpenAI-compat API HTTP {resp.status_code}: {resp.text[:300]}")
+        provider_label = _provider_display_label(False, base_url=base_url, model=model)
+        raise _FatalLLMError(
+            resp.status_code,
+            raw_detail,
+            _format_fatal_llm_reason(resp.status_code, provider_label, output_lang),
+        )
     if resp.status_code != 200:
         raise RuntimeError(redact_secrets(f"OpenAI-compat API HTTP {resp.status_code}: {resp.text[:300]}"))
 
@@ -875,14 +1069,16 @@ async def run_stage2_scoring(
     candidates: list[CanonicalEntity],
     settings: AppSettings,
     batch_size: int = 5,
+    on_progress: Callable[[int, str], None] | None = None,
 ) -> Stage2Metrics:
-    """Evaluate up to 50 Stage-1 candidates in batches of 5 (Gemini -> OpenAI-compat -> Local Fallback)."""
+    """Evaluate Stage-1 candidates via Pass-1 triage (15/batch) + Pass-2 synthesis (5/batch) with circuit breakers."""
     metrics = Stage2Metrics()
     if not candidates:
         return metrics
 
     provider = (settings.llm_provider or "gemini").strip().lower()
     output_lang = getattr(settings, "output_language", "zh") or "zh"
+    is_en = output_lang == "en"
     llm_ready = settings.is_llm_configured()
     use_gemini = llm_ready and provider == "gemini"
     use_openai = llm_ready and provider == "openai"
@@ -899,8 +1095,30 @@ async def run_stage2_scoring(
     active_model = settings.gemini_model if use_gemini else (settings.openai_model or "openai-compat")
     metrics.model_used = active_model
     is_local_openai = use_openai and is_loopback_url(settings.openai_base_url)
+    model_lower = (active_model or "").lower()
     sem = asyncio.Semaphore(1 if is_local_openai else 4)
-    client_timeout = 120.0 if is_local_openai else 65.0
+    if is_local_openai:
+        client_timeout = 120.0
+    elif "reasoner" in model_lower or "r1" in model_lower:
+        client_timeout = 90.0
+    else:
+        client_timeout = 45.0
+
+    abort_reason = ""
+    consecutive_failures = 0
+    last_error_summary = ""
+    last_pct = 72
+
+    def _emit_progress(pct: int, label: str) -> None:
+        nonlocal last_pct
+        if on_progress is None:
+            return
+        clamped = max(last_pct, min(89, int(pct)))
+        last_pct = clamped
+        try:
+            on_progress(clamped, label)
+        except Exception:
+            pass
 
     client_ctx = (
         build_async_client(settings, timeout=client_timeout, target_url=settings.openai_base_url)
@@ -908,30 +1126,85 @@ async def run_stage2_scoring(
         else build_async_client(settings, timeout=client_timeout)
     )
     async with client_ctx as client:
-        # Two-Pass Quota-Saving Funnel: when candidate pool > 32, run Pass 1 compact triage (10/batch)
-        # to let LLM scan 100-150 items cheaply, then run Pass 2 deep synthesis ONLY on Top 28!
+        # Two-Pass Quota-Saving Funnel: when candidate pool > 32, run Pass 1 compact triage (15/batch)
+        # to let LLM scan 100-150 items cheaply, then run Pass 2 deep synthesis ONLY on Top N!
         deep_candidates = list(candidates)
-        if len(candidates) > 32:
-            triage_batches = [candidates[i : i + 10] for i in range(0, len(candidates), 10)]
+        ran_triage = len(candidates) > 32
+        if ran_triage:
+            triage_batches = [
+                candidates[i : i + TRIAGE_BATCH_SIZE]
+                for i in range(0, len(candidates), TRIAGE_BATCH_SIZE)
+            ]
             triage_results: dict[str, LLMTriageScore] = {}
+            total_triage = len(triage_batches)
+            done_triage = 0
+
+            _emit_progress(
+                72,
+                f"Triaging candidates with {active_model} (0/{total_triage})..."
+                if is_en
+                else f"正在使用 {active_model} 初筛候选 (0/{total_triage} 批)...",
+            )
 
             async def _run_triage(tb: list[CanonicalEntity]) -> None:
+                nonlocal abort_reason, consecutive_failures, last_error_summary, done_triage
+                if abort_reason:
+                    done_triage += 1
+                    pct = 72 + round((done_triage / total_triage) * 9)
+                    _emit_progress(
+                        min(81, pct),
+                        f"Triaging candidates with {active_model} ({done_triage}/{total_triage})..."
+                        if is_en
+                        else f"正在使用 {active_model} 初筛候选 ({done_triage}/{total_triage} 批)...",
+                    )
+                    return
+
                 async with sem:
-                    try:
-                        t_map, p_tok, c_tok = await _call_triage_batch(client, settings, tb, use_gemini)
-                        metrics.prompt_tokens += p_tok
-                        metrics.completion_tokens += c_tok
-                        if not is_local_openai:
-                            rate_in = GEMINI_IN_CNY_PER_M if use_gemini else OPENAI_IN_CNY_PER_M
-                            rate_out = GEMINI_OUT_CNY_PER_M if use_gemini else OPENAI_OUT_CNY_PER_M
-                            metrics.est_cost_cny += (p_tok / 1_000_000.0) * rate_in + (c_tok / 1_000_000.0) * rate_out
-                        triage_results.update(t_map)
-                    except Exception as exc:
-                        logger.warning("Stage 2 Pass-1 triage batch failed (%s); keeping Stage-1 rank", redact_secrets(exc))
+                    if not abort_reason:
+                        try:
+                            t_map, p_tok, c_tok = await _call_triage_batch(
+                                client, settings, tb, use_gemini, timeout=client_timeout
+                            )
+                            consecutive_failures = 0
+                            metrics.prompt_tokens += p_tok
+                            metrics.completion_tokens += c_tok
+                            if not is_local_openai:
+                                rate_in = GEMINI_IN_CNY_PER_M if use_gemini else OPENAI_IN_CNY_PER_M
+                                rate_out = GEMINI_OUT_CNY_PER_M if use_gemini else OPENAI_OUT_CNY_PER_M
+                                metrics.est_cost_cny += (p_tok / 1_000_000.0) * rate_in + (c_tok / 1_000_000.0) * rate_out
+                            triage_results.update(t_map)
+                        except _FatalLLMError as exc:
+                            logger.warning(
+                                "Stage 2 Pass-1 fatal LLM error (%s); tripping circuit breaker",
+                                redact_secrets(exc),
+                            )
+                            if not abort_reason:
+                                abort_reason = exc.user_reason
+                            last_error_summary = redact_secrets(str(exc))[:120]
+                        except Exception as exc:
+                            safe_exc = redact_secrets(exc)
+                            logger.warning("Stage 2 Pass-1 triage batch failed (%s); keeping Stage-1 rank", safe_exc)
+                            last_error_summary = safe_exc[:120]
+                            consecutive_failures += 1
+                            if consecutive_failures >= _CONSECUTIVE_FAILURE_LIMIT and not abort_reason:
+                                abort_reason = _format_consecutive_failure_reason(output_lang)
+                                logger.warning(
+                                    "Stage 2 consecutive failure circuit breaker tripped after %d failures",
+                                    consecutive_failures,
+                                )
+
+                    done_triage += 1
+                    pct = 72 + round((done_triage / total_triage) * 9)
+                    _emit_progress(
+                        min(81, pct),
+                        f"Triaging candidates with {active_model} ({done_triage}/{total_triage})..."
+                        if is_en
+                        else f"正在使用 {active_model} 初筛候选 ({done_triage}/{total_triage} 批)...",
+                    )
 
             await asyncio.gather(*(_run_triage(tb) for tb in triage_batches))
 
-            # Rank all candidates using Pass-1 LLM triage + Stage-1 signals and keep Top 28 for Pass 2
+            # Rank all candidates using Pass-1 LLM triage + Stage-1 signals and keep Top N for Pass 2
             for ent in candidates:
                 ts = triage_results.get(ent.canonical_id)
                 if ts is not None:
@@ -963,63 +1236,133 @@ async def run_stage2_scoring(
                     )
 
         batches = [deep_candidates[i : i + batch_size] for i in range(0, len(deep_candidates), batch_size)]
+        total_synth = max(1, len(batches))
+        done_synth = 0
+        synth_start = 82 if ran_triage else 72
+        synth_span = 89 - synth_start
+
+        _emit_progress(
+            synth_start,
+            f"Synthesizing top picks with {active_model} (0/{total_synth})..."
+            if is_en
+            else f"正在使用 {active_model} 深度精编精选 (0/{total_synth} 批)...",
+        )
+
+        def _apply_local_batch_fallback(batch: list[CanonicalEntity]) -> None:
+            metrics.batches_fallback += 1
+            for ent in batch:
+                _apply_evaluation(
+                    ent,
+                    _local_heuristic_evaluate(ent, output_language=output_lang),
+                    "local-heuristic-fallback",
+                )
 
         async def _eval_batch(batch: list[CanonicalEntity]) -> None:
-            async with sem:
-                try:
-                    if use_gemini:
-                        eval_map, p_tok, c_tok = await _call_gemini_batch(client, settings, batch)
-                        metrics.prompt_tokens += p_tok
-                        metrics.completion_tokens += c_tok
-                        metrics.est_cost_cny += (
-                            (p_tok / 1_000_000.0) * GEMINI_IN_CNY_PER_M
-                            + (c_tok / 1_000_000.0) * GEMINI_OUT_CNY_PER_M
-                        )
-                    else:
-                        eval_map, p_tok, c_tok = await _call_openai_compat_batch(client, settings, batch)
-                        metrics.prompt_tokens += p_tok
-                        metrics.completion_tokens += c_tok
-                        if not is_local_openai:
-                            metrics.est_cost_cny += (
-                                (p_tok / 1_000_000.0) * OPENAI_IN_CNY_PER_M
-                                + (c_tok / 1_000_000.0) * OPENAI_OUT_CNY_PER_M
-                            )
+            nonlocal abort_reason, consecutive_failures, last_error_summary, done_synth
+            if abort_reason:
+                _apply_local_batch_fallback(batch)
+                done_synth += 1
+                pct = synth_start + round((done_synth / total_synth) * synth_span)
+                _emit_progress(
+                    min(89, pct),
+                    f"Synthesizing top picks with {active_model} ({done_synth}/{total_synth})..."
+                    if is_en
+                    else f"正在使用 {active_model} 深度精编精选 ({done_synth}/{total_synth} 批)...",
+                )
+                return
 
-                    metrics.batches_ok += 1
-                    for ent in batch:
-                        ev = eval_map.get(ent.canonical_id)
-                        if ev is not None:
-                            _apply_evaluation(ent, ev, active_model)
-                        else:
-                            _apply_evaluation(
-                                ent,
-                                _local_heuristic_evaluate(ent, output_language=output_lang),
-                                "local-heuristic-fallback",
+            async with sem:
+                if abort_reason:
+                    _apply_local_batch_fallback(batch)
+                else:
+                    try:
+                        if use_gemini:
+                            eval_map, p_tok, c_tok = await _call_gemini_batch(client, settings, batch)
+                            metrics.prompt_tokens += p_tok
+                            metrics.completion_tokens += c_tok
+                            metrics.est_cost_cny += (
+                                (p_tok / 1_000_000.0) * GEMINI_IN_CNY_PER_M
+                                + (c_tok / 1_000_000.0) * GEMINI_OUT_CNY_PER_M
                             )
-                except Exception as exc:
-                    logger.warning("Stage 2 batch failed (%s); applying local heuristic fallback", redact_secrets(exc))
-                    metrics.batches_fallback += 1
-                    for ent in batch:
-                        _apply_evaluation(
-                            ent,
-                            _local_heuristic_evaluate(ent, output_language=output_lang),
-                            "local-heuristic-fallback",
+                        else:
+                            eval_map, p_tok, c_tok = await _call_openai_compat_batch(
+                                client, settings, batch, timeout=client_timeout
+                            )
+                            metrics.prompt_tokens += p_tok
+                            metrics.completion_tokens += c_tok
+                            if not is_local_openai:
+                                metrics.est_cost_cny += (
+                                    (p_tok / 1_000_000.0) * OPENAI_IN_CNY_PER_M
+                                    + (c_tok / 1_000_000.0) * OPENAI_OUT_CNY_PER_M
+                                )
+
+                        consecutive_failures = 0
+                        metrics.batches_ok += 1
+                        for ent in batch:
+                            ev = eval_map.get(ent.canonical_id)
+                            if ev is not None:
+                                _apply_evaluation(ent, ev, active_model)
+                            else:
+                                _apply_evaluation(
+                                    ent,
+                                    _local_heuristic_evaluate(ent, output_language=output_lang),
+                                    "local-heuristic-fallback",
+                                )
+                    except _FatalLLMError as exc:
+                        logger.warning(
+                            "Stage 2 fatal LLM error (%s); tripping circuit breaker and applying local heuristic fallback",
+                            redact_secrets(exc),
                         )
+                        if not abort_reason:
+                            abort_reason = exc.user_reason
+                        last_error_summary = redact_secrets(str(exc))[:120]
+                        _apply_local_batch_fallback(batch)
+                    except Exception as exc:
+                        safe_exc = redact_secrets(exc)
+                        logger.warning("Stage 2 batch failed (%s); applying local heuristic fallback", safe_exc)
+                        last_error_summary = safe_exc[:120]
+                        consecutive_failures += 1
+                        if consecutive_failures >= _CONSECUTIVE_FAILURE_LIMIT and not abort_reason:
+                            abort_reason = _format_consecutive_failure_reason(output_lang)
+                            logger.warning(
+                                "Stage 2 consecutive failure circuit breaker tripped after %d failures",
+                                consecutive_failures,
+                            )
+                        _apply_local_batch_fallback(batch)
+
+                done_synth += 1
+                pct = synth_start + round((done_synth / total_synth) * synth_span)
+                _emit_progress(
+                    min(89, pct),
+                    f"Synthesizing top picks with {active_model} ({done_synth}/{total_synth})..."
+                    if is_en
+                    else f"正在使用 {active_model} 深度精编精选 ({done_synth}/{total_synth} 批)...",
+                )
 
         await asyncio.gather(*(_eval_batch(b) for b in batches))
+
+    if abort_reason:
+        metrics.warning_message = abort_reason
+    elif metrics.batches_ok == 0 and metrics.batches_fallback > 0 and last_error_summary:
+        metrics.warning_message = (
+            f"{active_model} failed ({last_error_summary}); switched to local fallback"
+            if is_en
+            else f"{active_model} 调用失败（{last_error_summary}），已自动切换本地规则摘要"
+        )
 
     if metrics.batches_ok == 0:
         metrics.model_used = "local-heuristic-fallback"
 
     metrics.est_cost_cny = round(metrics.est_cost_cny, 4)
     logger.info(
-        "Stage 2 complete: model=%s ok=%d fallback=%d tokens=(%d/%d) est_cny=%.4f",
+        "Stage 2 complete: model=%s ok=%d fallback=%d tokens=(%d/%d) est_cny=%.4f warning=%r",
         metrics.model_used,
         metrics.batches_ok,
         metrics.batches_fallback,
         metrics.prompt_tokens,
         metrics.completion_tokens,
         metrics.est_cost_cny,
+        metrics.warning_message,
     )
     return metrics
 
