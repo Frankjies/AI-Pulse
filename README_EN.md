@@ -16,8 +16,8 @@
   <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/FastAPI-Local%20Engine-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/SQLite-FTS5%20Vault-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite FTS5" />
-  <img src="https://img.shields.io/badge/Tests-135%20Passing-3CC496?style=flat-square" alt="135 Passing Tests" />
-  <img src="https://img.shields.io/badge/Version-v0.2.0-7C6AF6?style=flat-square" alt="v0.2.0" />
+  <img src="https://img.shields.io/badge/Tests-144%20Passing-3CC496?style=flat-square" alt="144 Passing Tests" />
+  <img src="https://img.shields.io/badge/Version-v0.2.2-7C6AF6?style=flat-square" alt="v0.2.2" />
   <img src="https://img.shields.io/badge/License-MIT-E0B863?style=flat-square" alt="MIT License" />
 </p>
 
@@ -117,11 +117,26 @@ Everything can be configured visually inside **Source Monitor & Settings** (with
 
 ## Running Tests
 
-AI Pulse ships with **135 automated tests** covering ingestion, Union-Find canonicalization, dual-track scoring, on-demand Deep Dive, instant retranslation, custom sources, DPAPI key encryption, weekly briefings, and security/fuzzing checks:
+AI Pulse ships with **144 automated tests** covering ingestion, Union-Find canonicalization, dual-track scoring, on-demand Deep Dive, instant retranslation, custom sources, DPAPI key encryption, guided onboarding, weekly briefings, and security/fuzzing checks:
 
 ```bash
 python -m pytest -q
 ```
+
+---
+
+## What's New
+
+### `v0.2.2` — Native Theme Titlebar, 8-Step Spotlight Tour & Upgraded Update Checker
+- **Native Windows Titlebar Theme Sync**: Uses Win32 DWM attributes to sync the OS window titlebar seamlessly with *Obsidian Ink* (`#0A0B0F`) and *Warm Ivory Print* (`#F5F1E8`) in real time, overriding system accent color bleed.
+- **8-Step Interactive Spotlight Tour**: Automatically guides first-time users through core buttons without cluttering the main workspace; Step 8 navigates directly into *Sources & Settings* and highlights the **Replay Guided Tour** button before persisting completion so it never auto-pops again.
+- **Upgraded In-App Update Checker**: Expanded GitHub Releases timeout to `10s`, added 30-minute background re-checks, one-time session Toast notifications, and a manual **Version & Updates · Check for Updates** card inside Settings.
+- **Desktop Polish**: Fixed search bar text wrapping on unmaximized windows (single-line ellipsis + responsive shortcut badge hiding) and added `Cache-Control: no-store` on `index.html` to eliminate stale WebView2 cache across upgrades.
+
+### `v0.2.1` — DeepSeek & Stage-2 Pipeline Resilience
+- **Live Batch Progress (`72% → 89%`)**: Merged Pass-1 triage batches (~33% faster) and added batch-by-batch progress updates so Stage-2 scoring never appears frozen.
+- **Fast-Fail Circuit Breaker & Clear Warnings**: Immediately short-circuits on `HTTP 401/402 (Insufficient Balance)/403/404` or 3 consecutive timeouts, smoothly falling back to local heuristic summaries while surfacing the exact reason in the UI.
+- **Automatic Direct-Connect Fallback**: Retries Mainland China LLM endpoints (e.g. `api.deepseek.com`) directly when a local proxy causes connection/read timeouts, plus `deepseek-reasoner` compatibility.
 
 ---
 
@@ -130,11 +145,11 @@ python -m pytest -q
 - [x] 7-source async ingestion, bounded Union-Find deduplication & hub-key circuit breaker
 - [x] Dual-track scoring engine & two-pass quota-saving LLM funnel
 - [x] One-click multi-provider presets (Gemini / DeepSeek / OpenAI / OpenRouter / Ollama) & zero-key fallback
-- [x] 5-minute Morning Triage Deck, dual editorial themes, `Ctrl+K` Command Palette
+- [x] 5-minute Morning Triage Deck, dual editorial themes (with native Windows titlebar sync), `Ctrl+K` Command Palette
 - [x] Built-in daily auto-sync scheduler, Monday Weekly Briefing & SQLite FTS5 Vault + Markdown export
 - [x] Instant bilingual UI (`中 / EN`) + ~5s in-place edition retranslation
 - [x] Single-card on-demand Deep Dive & visual custom RSS / GitHub Watchlist manager
-- [x] Windows DPAPI local key encryption & in-app GitHub Release update checks
+- [x] Windows DPAPI local key encryption, 8-step first-time spotlight tour & in-app GitHub Release update checks
 - [ ] Native Tauri v2 cross-platform installers (Windows / macOS / Linux)
 
 ---

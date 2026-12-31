@@ -16,8 +16,8 @@
   <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/FastAPI-Local%20Engine-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/SQLite-FTS5%20Vault-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite FTS5" />
-  <img src="https://img.shields.io/badge/Tests-135%20Passing-3CC496?style=flat-square" alt="135 Passing Tests" />
-  <img src="https://img.shields.io/badge/Version-v0.2.0-7C6AF6?style=flat-square" alt="v0.2.0" />
+  <img src="https://img.shields.io/badge/Tests-144%20Passing-3CC496?style=flat-square" alt="144 Passing Tests" />
+  <img src="https://img.shields.io/badge/Version-v0.2.2-7C6AF6?style=flat-square" alt="v0.2.2" />
   <img src="https://img.shields.io/badge/License-MIT-E0B863?style=flat-square" alt="MIT License" />
 </p>
 
@@ -121,11 +121,26 @@ python -m venv .venv && .\.venv\Scripts\pip install -r requirements.txt
 
 ## 运行测试 · Testing
 
-项目包含覆盖采集流水线、跨源并查集、双轨评分、单卡深度拆解、原地双语重译、自定义信源、DPAPI 加密、每周简报与安全模糊测试的 **135 项自动化测试**：
+项目包含覆盖采集流水线、跨源并查集、双轨评分、单卡深度拆解、原地双语重译、自定义信源、DPAPI 加密、新手引导、每周简报与安全模糊测试的 **144 项自动化测试**：
 
 ```bash
 .\.venv\Scripts\python -m pytest -q
 ```
+
+---
+
+## 更新日志 · Changelog
+
+### `v0.2.2` — 原生主题标题栏、8 步交互式新手引导与更新体验升级
+- **Windows 原生标题栏主题同步**：通过 Win32 DWM 接口实时接管窗口标题栏底色与文字颜色（暗夜曜石 `#0A0B0F` ↔ 暖纸象牙白 `#F5F1E8`），告别系统蓝色标题栏违和感，切换日间/夜间模式实时联动变色。
+- **8 步交互式聚光灯新手引导**：首次打开自动弹出，逐一高亮指向核心功能按钮；第 8 步自动进入「信源监控台 & 设置」并框出「重看新手教程」入口，完成或跳过后永久不再打扰，主界面保持零多余按钮。
+- **应用内更新检测升级**：GitHub Releases 检测超时放宽至 `10s`，托盘常驻每 30 分钟后台自动复查，发现新版弹出轻量 Toast 提示，并在设置页新增「版本与更新 · 手动检查更新」卡片。
+- **桌面端细节修复**：修复未全屏窄窗口下顶栏搜索框文字换行溢出（单行平滑省略 + 窄屏自动隐藏冗余快捷键徽标）；为 `index.html` 增加 `Cache-Control: no-store`，彻底消除 WebView2 升级或热更新时的旧缓存问题。
+
+### `v0.2.1` — DeepSeek 与精评流水线稳定性加固
+- **实时批进度条（`72% → 89%`）**：初筛批次合并提速约 33%，每完成一批实时刷新进度与批号，告别精评阶段长时间定格。
+- **快速熔断与明确原因提示**：遇 `HTTP 401/402（余额不足）/403/404` 或连续 3 批超时立即熔断并平滑切换本地规则摘要，同时在界面弹出清晰原因说明。
+- **国内大模型 API 代理异常自动直连**：对 `api.deepseek.com` 等国内端点，若代理连接/超时失败自动切换无代理直连重试，并兼容 `deepseek-reasoner`。
 
 ---
 
@@ -134,11 +149,11 @@ python -m venv .venv && .\.venv\Scripts\pip install -r requirements.txt
 - [x] 7 大信源异步并发采集、受限并查集归并与枢纽键熔断
 - [x] 双轨（硬核科研 × 创意整活）四维评分与两段式省额度 LLM 漏斗
 - [x] 多服务商一键预设（Gemini / DeepSeek / OpenAI / OpenRouter / Ollama）与零 Key 降级
-- [x] 5 分钟晨读牌组模式、Obsidian Ink / Warm Ivory Print 双主题、`Ctrl+K` 命令面板
+- [x] 5 分钟晨读牌组模式、Obsidian Ink / Warm Ivory Print 双主题（含 Windows 原生标题栏联动）、`Ctrl+K` 命令面板
 - [x] 内置每日定时自动同步 & 每周一 AI 复盘简报 + SQLite FTS5 本地灵感库与 Markdown 导出
 - [x] 双语界面瞬切（`中 / EN`）+ ~5 秒当期卡片原地重译
 - [x] 单卡按需深度拆解（架构 + 风险 + 复现命令）与可视化自定义 RSS / GitHub Watchlist 管理器
-- [x] Windows DPAPI 本地密钥加密保护与应用内 Release 更新提醒
+- [x] Windows DPAPI 本地密钥加密保护、首次 8 步聚光灯新手引导与应用内 Release 更新检查
 - [ ] Tauri v2 跨平台原生轻量安装包（Windows / macOS / Linux）
 
 ---

@@ -261,7 +261,10 @@ def create_app(active_port: int | None = None) -> FastAPI:
     async def serve_root():
         index_file = STATIC_DIR / "index.html"
         if index_file.exists():
-            return FileResponse(str(index_file))
+            return FileResponse(
+                str(index_file),
+                headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"},
+            )
         return HTMLResponse(
             content=(
                 "<html><head><meta charset='utf-8'><title>AI Pulse Backend</title></head>"
@@ -305,7 +308,10 @@ def create_app(active_port: int | None = None) -> FastAPI:
 
             index_file = STATIC_DIR / "index.html"
             if index_file.exists():
-                return FileResponse(str(index_file))
+                return FileResponse(
+                    str(index_file),
+                    headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"},
+                )
 
         raise HTTPException(status_code=404, detail="Resource not found")
 

@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 import webbrowser
 from pathlib import Path
 from typing import Any, Callable
@@ -16,6 +17,25 @@ import backend.config as _cfg
 from backend.config import ensure_runtime_dirs
 
 logger = logging.getLogger("ai_pulse.desktop.tray")
+
+_ACTIVE_WINDOW_TITLE: str = "AI Pulse - Daily AI Radar"
+_LAST_APPLIED_THEME: str | None = None
+_THEME_LOCK = threading.Lock()
+
+_TITLEBAR_PALETTES: dict[str, dict[str, Any]] = {
+    "dark": {
+        "immersive_dark": 1,
+        "caption": "#0A0B0F",
+        "text": "#ECEFF4",
+        "border": "#1F2430",
+    },
+    "light": {
+        "immersive_dark": 0,
+        "caption": "#F5F1E8",
+        "text": "#1A1917",
+        "border": "#DCD5C7",
+    },
+}
 
 
 def _find_edge_exe() -> str | None:
@@ -112,39 +132,208 @@ def _find_app_icon_ico() -> Path | None:
     return None
 
 
+def _hex_to_colorref(hex_rgb: str) -> int:
+    """Convert '#RRGGBB' (or 'RRGGBB') hex string into Win32 COLORREF (0x00BBGGRR)."""
+    cleaned = str(hex_rgb or "").strip().lstrip("#")
+    if len(cleaned) != 6:
+        raise ValueError(f"Expected 6-digit hex color '#RRGGBB', got {hex_rgb!r}")
+    r = int(cleaned[0:2], 16)
+    g = int(cleaned[2:4], 16)
+    b = int(cleaned[4:6], 16)
+    return (b << 16) | (g << 8) | r
+
+
+def _find_own_window_hwnd(window_title: str | None = None) -> int:
+    """Locate this process's own top-level Win32 window matching `window_title`."""
+    if os.name != "nt":
+        return 0
+    target_title = window_title or _ACTIVE_WINDOW_TITLE
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        my_pid = os.getpid()
+
+        GetWindowThreadProcessId = user32.GetWindowThreadProcessId
+        GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+        GetWindowThreadProcessId.restype = ctypes.c_ulong
+
+        GetWindowTextLengthW = user32.GetWindowTextLengthW
+        GetWindowTextLengthW.argtypes = [ctypes.c_void_p]
+        GetWindowTextLengthW.restype = ctypes.c_int
+
+        GetWindowTextW = user32.GetWindowTextW
+        GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
+        GetWindowTextW.restype = ctypes.c_int
+
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        EnumWindows = user32.EnumWindows
+        EnumWindows.argtypes = [WNDENUMPROC, ctypes.c_void_p]
+        EnumWindows.restype = ctypes.c_bool
+
+        matched: list[int] = []
+
+        @WNDENUMPROC
+        def _cb(candidate_hwnd: int, _lparam: int) -> bool:
+            pid = ctypes.c_ulong(0)
+            GetWindowThreadProcessId(candidate_hwnd, ctypes.byref(pid))
+            if pid.value != my_pid:
+                return True
+            length = GetWindowTextLengthW(candidate_hwnd)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            GetWindowTextW(candidate_hwnd, buf, length + 1)
+            if buf.value == target_title:
+                matched.append(int(candidate_hwnd))
+                return False
+            return True
+
+        EnumWindows(_cb, 0)
+        return matched[0] if matched else 0
+    except Exception as exc:
+        logger.debug("_find_own_window_hwnd skipped: %s", exc)
+        return 0
+
+
+def apply_windows_titlebar_theme(
+    theme: str = "dark",
+    window_title: str | None = None,
+    retries: int = 1,
+) -> bool:
+    """Sync the native Windows pywebview titlebar chrome to AI Pulse's Dark or Light theme."""
+    global _LAST_APPLIED_THEME
+    if os.name != "nt":
+        return False
+
+    target_title = window_title or _ACTIVE_WINDOW_TITLE
+    resolved = "light" if str(theme or "").strip().lower() == "light" else "dark"
+    palette = _TITLEBAR_PALETTES[resolved]
+    attempts = max(1, int(retries))
+
+    try:
+        import ctypes
+
+        hwnd = 0
+        for attempt in range(attempts):
+            hwnd = _find_own_window_hwnd(target_title)
+            if hwnd:
+                break
+            if attempt + 1 < attempts:
+                time.sleep(0.15)
+        if not hwnd:
+            return False
+
+        dwmapi = ctypes.windll.dwmapi
+        DwmSetWindowAttribute = dwmapi.DwmSetWindowAttribute
+        DwmSetWindowAttribute.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_uint,
+            ctypes.c_void_p,
+            ctypes.c_uint,
+        ]
+        DwmSetWindowAttribute.restype = ctypes.c_long
+
+        DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19
+        DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+        DWMWA_BORDER_COLOR = 34
+        DWMWA_CAPTION_COLOR = 35
+        DWMWA_TEXT_COLOR = 36
+
+        any_ok = False
+        dark_val = ctypes.c_int(int(palette["immersive_dark"]))
+        hr = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            ctypes.byref(dark_val),
+            ctypes.sizeof(dark_val),
+        )
+        if hr != 0:
+            hr = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1,
+                ctypes.byref(dark_val),
+                ctypes.sizeof(dark_val),
+            )
+        if hr == 0:
+            any_ok = True
+
+        for attr_id, hex_color in (
+            (DWMWA_CAPTION_COLOR, palette["caption"]),
+            (DWMWA_TEXT_COLOR, palette["text"]),
+            (DWMWA_BORDER_COLOR, palette["border"]),
+        ):
+            color_val = ctypes.c_uint32(_hex_to_colorref(hex_color))
+            hr_color = DwmSetWindowAttribute(
+                hwnd,
+                attr_id,
+                ctypes.byref(color_val),
+                ctypes.sizeof(color_val),
+            )
+            if hr_color == 0:
+                any_ok = True
+
+        user32 = ctypes.windll.user32
+        SetWindowPos = user32.SetWindowPos
+        SetWindowPos.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_uint,
+        ]
+        SetWindowPos.restype = ctypes.c_bool
+
+        SWP_NOSIZE = 0x0001
+        SWP_NOMOVE = 0x0002
+        SWP_NOZORDER = 0x0004
+        SWP_NOACTIVATE = 0x0010
+        SWP_FRAMECHANGED = 0x0020
+        SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        )
+
+        with _THEME_LOCK:
+            _LAST_APPLIED_THEME = resolved
+        return any_ok
+    except Exception as exc:
+        logger.debug("Optional Win32 titlebar theme sync skipped: %s", exc)
+        return False
+
+
 def _apply_windows_window_icon(window_title: str, timeout_s: float = 6.0) -> None:
-    """Best-effort Win32 WM_SETICON so the native pywebview titlebar & taskbar show ai_pulse.ico."""
+    """Best-effort startup watcher: apply dark DWM titlebar from frame 1 + HiDPI WM_SETICON."""
     if os.name != "nt":
         return
     ico_path = _find_app_icon_ico()
-    if ico_path is None:
-        return
 
     def _worker() -> None:
         try:
             import ctypes
-            import time
+
+            # Immediately paint Obsidian Ink dark titlebar as soon as HWND appears
+            retries = max(1, int(round(timeout_s / 0.15)))
+            apply_windows_titlebar_theme("dark", window_title=window_title, retries=retries)
+
+            if ico_path is None:
+                return
+
+            hwnd = _find_own_window_hwnd(window_title)
+            if not hwnd:
+                return
+
+            # Let WinForms finish initial handle creation before reinforcing HiDPI icons
+            time.sleep(0.25)
 
             user32 = ctypes.windll.user32
-            my_pid = os.getpid()
-
-            GetWindowThreadProcessId = user32.GetWindowThreadProcessId
-            GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
-            GetWindowThreadProcessId.restype = ctypes.c_ulong
-
-            GetWindowTextLengthW = user32.GetWindowTextLengthW
-            GetWindowTextLengthW.argtypes = [ctypes.c_void_p]
-            GetWindowTextLengthW.restype = ctypes.c_int
-
-            GetWindowTextW = user32.GetWindowTextW
-            GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
-            GetWindowTextW.restype = ctypes.c_int
-
-            WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
-            EnumWindows = user32.EnumWindows
-            EnumWindows.argtypes = [WNDENUMPROC, ctypes.c_void_p]
-            EnumWindows.restype = ctypes.c_bool
-
             LoadImageW = user32.LoadImageW
             LoadImageW.argtypes = [
                 ctypes.c_void_p,
@@ -160,41 +349,6 @@ def _apply_windows_window_icon(window_title: str, timeout_s: float = 6.0) -> Non
             SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_void_p]
             SendMessageW.restype = ctypes.c_ssize_t
 
-            def _find_own_hwnd() -> int | None:
-                matched: list[int] = []
-
-                @WNDENUMPROC
-                def _cb(candidate_hwnd: int, _lparam: int) -> bool:
-                    pid = ctypes.c_ulong(0)
-                    GetWindowThreadProcessId(candidate_hwnd, ctypes.byref(pid))
-                    if pid.value != my_pid:
-                        return True
-                    length = GetWindowTextLengthW(candidate_hwnd)
-                    if length <= 0:
-                        return True
-                    buf = ctypes.create_unicode_buffer(length + 1)
-                    GetWindowTextW(candidate_hwnd, buf, length + 1)
-                    if buf.value == window_title:
-                        matched.append(candidate_hwnd)
-                        return False
-                    return True
-
-                EnumWindows(_cb, 0)
-                return matched[0] if matched else None
-
-            deadline = time.monotonic() + timeout_s
-            hwnd = None
-            while time.monotonic() < deadline:
-                hwnd = _find_own_hwnd()
-                if hwnd:
-                    break
-                time.sleep(0.15)
-            if not hwnd:
-                return
-
-            # Let WinForms finish initial handle creation before reinforcing HiDPI icons
-            time.sleep(0.25)
-
             IMAGE_ICON = 1
             LR_LOADFROMFILE = 0x0010
             WM_SETICON = 0x0080
@@ -205,7 +359,7 @@ def _apply_windows_window_icon(window_title: str, timeout_s: float = 6.0) -> Non
             if hicon_big:
                 SendMessageW(hwnd, WM_SETICON, 1, hicon_big)
         except Exception as exc:
-            logger.debug("Optional Win32 window icon apply skipped: %s", exc)
+            logger.debug("Optional Win32 window icon/theme apply skipped: %s", exc)
 
     threading.Thread(target=_worker, name="ai-pulse-win-icon", daemon=True).start()
 
@@ -288,7 +442,9 @@ def run_desktop_shell(url: str, trigger_sync_fn: Callable[[], None]) -> None:
 
         ico_path = _find_app_icon_ico()
         tray_holder["icon"] = start_tray_icon(url, _open_window, _trigger_sync, _quit_app)
+        global _ACTIVE_WINDOW_TITLE
         window_title = "AI Pulse - Daily AI Radar"
+        _ACTIVE_WINDOW_TITLE = window_title
         webview_window = webview.create_window(
             title=window_title,
             url=url,

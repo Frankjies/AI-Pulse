@@ -20,6 +20,10 @@ class SyncRequest(BaseModel):
     force: bool = True
 
 
+class WindowThemeUpdate(BaseModel):
+    theme: Literal["dark", "light"]
+
+
 class WeeklyGenerateRequest(BaseModel):
     force: bool = True
     days: int = Field(default=7, ge=1, le=30)

@@ -1100,3 +1100,230 @@ def test_stage2_deepseek_proxy_connect_error_falls_back_to_direct_connect(
     assert t_data["reply"] == "OK"
     assert proxied_calls["count"] == 2
     assert direct_calls["count"] == 2
+
+
+# ==============================================================================
+# 10. v0.2.2 Desktop Polish & Upgraded In-App Update UX
+# ==============================================================================
+
+
+def test_hex_to_colorref_bgr_conversion() -> None:
+    """_hex_to_colorref converts #RRGGBB into exact Win32 COLORREF (0x00BBGGRR) integers."""
+    from backend.desktop.tray import _hex_to_colorref
+
+    # Dark Obsidian Ink #0A0B0F -> B=0x0F, G=0x0B, R=0x0A -> 0x000F0B0A
+    assert _hex_to_colorref("#0A0B0F") == 0x000F0B0A
+    # Light Warm Ivory Print #F5F1E8 -> B=0xE8, G=0xF1, R=0xF5 -> 0x00E8F1F5
+    assert _hex_to_colorref("#F5F1E8") == 0x00E8F1F5
+    # Additional titlebar text/border colors & bare hex without '#'
+    assert _hex_to_colorref("#ECEFF4") == 0x00F4EFEC
+    assert _hex_to_colorref("1A1917") == 0x0017191A
+    with pytest.raises(ValueError):
+        _hex_to_colorref("#FFF")
+
+
+def test_window_theme_endpoint_accepts_dark_light_and_rejects_invalid(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """POST /api/system/window-theme accepts dark/light with HTTP 200 and rejects invalid values with HTTP 422."""
+    seen_calls: list[tuple[str, int]] = []
+
+    def _fake_apply(theme: str = "dark", window_title: str | None = None, retries: int = 1) -> bool:
+        seen_calls.append((theme, retries))
+        return True
+
+    monkeypatch.setattr(routes_system_mod, "apply_windows_titlebar_theme", _fake_apply)
+
+    r_dark = client.post("/api/system/window-theme", json={"theme": "dark"})
+    assert r_dark.status_code == 200
+    assert r_dark.json() == {"ok": True, "theme": "dark", "applied": True}
+
+    r_light = client.post("/api/system/window-theme", json={"theme": "light"})
+    assert r_light.status_code == 200
+    assert r_light.json() == {"ok": True, "theme": "light", "applied": True}
+
+    assert seen_calls == [("dark", 1), ("light", 1)]
+
+    # Invalid theme rejected by Pydantic Literal["dark", "light"]
+    r_bad = client.post("/api/system/window-theme", json={"theme": "blue"})
+    assert r_bad.status_code == 422
+
+
+def test_update_check_uses_10s_timeout_and_force_bypasses_cache(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """GET /api/system/update-check uses a 10.0s timeout, keeps offline uncached, and ?force=true bypasses cache."""
+    assert cfg_mod.APP_VERSION == "0.2.2"
+    assert routes_system_mod._UPDATE_CHECK_TIMEOUT_SECONDS == 10.0
+
+    routes_system_mod._UPDATE_CHECK_CACHE["expires_at"] = 0.0
+    routes_system_mod._UPDATE_CHECK_CACHE["payload"] = None
+
+    observed_timeouts: list[float] = []
+    call_idx = {"n": 0}
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        call_idx["n"] += 1
+        if call_idx["n"] == 1:
+            raise httpx.ConnectTimeout("Slow network", request=request)
+        if call_idx["n"] == 2:
+            return httpx.Response(
+                200,
+                json={
+                    "tag_name": "v0.2.2",
+                    "name": "AI Pulse v0.2.2",
+                    "html_url": "https://github.com/Frankjies/AI-Pulse/releases/tag/v0.2.2",
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "tag_name": "v0.3.0",
+                "name": "AI Pulse v0.3.0",
+                "html_url": "https://github.com/Frankjies/AI-Pulse/releases/tag/v0.3.0",
+            },
+        )
+
+    def _fake_client(settings: Any, timeout: float = 10.0, headers: Any = None, target_url: Any = None):
+        observed_timeouts.append(float(timeout))
+        return httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+
+    monkeypatch.setattr(ingest_base_mod, "build_async_client", _fake_client)
+
+    # 1. Offline failure is NOT cached
+    r_offline = client.get("/api/system/update-check")
+    assert r_offline.status_code == 200
+    assert r_offline.json()["offline"] is True
+    assert observed_timeouts == [10.0]
+
+    # 2. Immediate retry hits GitHub again (proving offline wasn't cached) and caches v0.2.2
+    r_ok = client.get("/api/system/update-check")
+    assert r_ok.status_code == 200
+    assert r_ok.json()["offline"] is False
+    assert r_ok.json()["has_update"] is False
+    assert observed_timeouts == [10.0, 10.0]
+
+    # 3. Cached call makes 0 outbound requests
+    r_cached = client.get("/api/system/update-check")
+    assert r_cached.status_code == 200
+    assert r_cached.json()["has_update"] is False
+    assert len(observed_timeouts) == 2
+
+    # 4. ?force=true bypasses cache and sees v0.3.0
+    r_forced = client.get("/api/system/update-check", params={"force": "true"})
+    assert r_forced.status_code == 200
+    d_forced = r_forced.json()
+    assert d_forced["has_update"] is True
+    assert d_forced["latest_version"] == "0.3.0"
+    assert observed_timeouts == [10.0, 10.0, 10.0]
+
+    routes_system_mod._UPDATE_CHECK_CACHE["expires_at"] = 0.0
+    routes_system_mod._UPDATE_CHECK_CACHE["payload"] = None
+
+
+def test_v022_frontend_update_and_window_theme_hooks_present() -> None:
+    """All v0.2.2 native titlebar theme sync and Settings update UI hooks must exist in index.html."""
+    html = INDEX_HTML_PATH.read_text(encoding="utf-8")
+    for dom_id in (
+        "appUpdateCard",
+        "btnCheckUpdates",
+        "settingsCurrentVersion",
+        "settingsUpdateStatus",
+        "settingsUpdateDownloadLink",
+    ):
+        assert f'id="{dom_id}"' in html, f"Missing required v0.2.2 DOM hook id={dom_id!r} in index.html"
+
+    for marker in (
+        "syncNativeWindowTheme",
+        "/api/system/window-theme",
+        "/api/system/update-check?force=true",
+        "ai_pulse_notified_ver",
+        "30 * 60 * 1000",
+    ):
+        assert marker in html, f"Missing required v0.2.2 frontend marker {marker!r} in index.html"
+
+
+# ==============================================================================
+# 11. First-Time Spotlight Guided Tour Verification
+# ==============================================================================
+
+
+def test_spotlight_guided_tour_dom_placement_persistence_and_bilingual_replay_hint() -> None:
+    """Verify Spotlight Tour DOM hooks, Settings-only replay button placement, persistence key, and bilingual Step 7 replay hint."""
+    import re
+
+    html = INDEX_HTML_PATH.read_text(encoding="utf-8")
+
+    # 1. Core tour DOM elements & replay trigger exist
+    for dom_id in ("tourBackdrop", "tourSpotlight", "tourPopover", "btnReplayTour"):
+        assert f'id="{dom_id}"' in html, f"Missing required guided tour DOM hook id={dom_id!r}"
+
+    # 2. Persistence key exists
+    assert "ai_pulse_tour_done_v1" in html, "Missing localStorage persistence key 'ai_pulse_tour_done_v1'"
+
+    # 3. #btnReplayTour MUST live strictly inside #view-sources (NEVER in .topbar, .sidebar, or #view-daily)
+    assert html.count('id="btnReplayTour"') == 1, "Expected exactly one #btnReplayTour element"
+    sidebar_match = re.search(r'<aside class="sidebar".*?</aside>', html, re.S)
+    topbar_match = re.search(r'<header class="topbar">.*?</header>', html, re.S)
+    daily_match = re.search(r'<section class="view-panel active" id="view-daily">.*?</section>', html, re.S)
+    sources_match = re.search(r'<section class="view-panel" id="view-sources">.*?</section>', html, re.S)
+    assert sidebar_match and topbar_match and daily_match and sources_match
+
+    assert 'id="btnReplayTour"' not in sidebar_match.group(0), "#btnReplayTour must NOT be inside .sidebar"
+    assert 'id="btnReplayTour"' not in topbar_match.group(0), "#btnReplayTour must NOT be inside .topbar"
+    assert 'id="btnReplayTour"' not in daily_match.group(0), "#btnReplayTour must NOT be inside #view-daily"
+    assert 'id="btnReplayTour"' in sources_match.group(0), "#btnReplayTour MUST live inside #view-sources"
+
+    # 4. Final tour step (Step 8) targets #btnReplayTour inside Settings & explicitly tells the user how to replay
+    assert "selector: '#btnReplayTour', view: 'sources'" in html, (
+        "Final tour step must navigate to Settings ('sources') and spotlight #btnReplayTour directly"
+    )
+    zh_step8 = re.search(r"'tour\.step8Desc':\s*'([^']+)'", html)
+    assert zh_step8, "Missing zh tour.step8Desc string"
+    zh_desc = zh_step8.group(1)
+    assert "重看新手教程" in zh_desc and "设置" in zh_desc, (
+        f"Chinese Step 8 must mention Settings & Replay button, got: {zh_desc!r}"
+    )
+
+    en_block_start = html.index("\n        en: {")
+    en_block_end = html.index("\n      };", en_block_start)
+    en_block = html[en_block_start:en_block_end]
+    en_step8 = re.search(r"'tour\.step8Desc':\s*'([^']+)'", en_block)
+    assert en_step8, "Missing en tour.step8Desc string"
+    en_desc = en_step8.group(1)
+    assert "Replay Guided Tour" in en_desc and "Settings" in en_desc, (
+        f"English Step 8 must mention Settings & Replay Guided Tour button, got: {en_desc!r}"
+    )
+
+    # 5. Zero stray CJK characters in newly added en tour strings
+    for key in (
+        "settings.replayTourBtn",
+        "tour.stepCounter",
+        "tour.skipBtn",
+        "tour.prevBtn",
+        "tour.nextBtn",
+        "tour.finishBtn",
+        "tour.step1Title",
+        "tour.step1Desc",
+        "tour.step2Title",
+        "tour.step2Desc",
+        "tour.step3Title",
+        "tour.step3Desc",
+        "tour.step4Title",
+        "tour.step4Desc",
+        "tour.step5Title",
+        "tour.step5Desc",
+        "tour.step6Title",
+        "tour.step6Desc",
+        "tour.step7Title",
+        "tour.step7Desc",
+        "tour.step8Title",
+        "tour.step8Desc",
+    ):
+        m = re.search(rf"'{re.escape(key)}':\s*'([^']+)'", en_block)
+        assert m, f"Missing I18N.en key {key!r}"
+        assert not re.search(r"[\u4e00-\u9fff]", m.group(1)), (
+            f"Found stray CJK character in I18N.en[{key!r}]: {m.group(1)!r}"
+        )

@@ -21,7 +21,7 @@ from backend.security.dpapi import is_dpapi_supported, protect_secret, unprotect
 
 logger = logging.getLogger("ai_pulse.config")
 
-APP_VERSION = "0.2.1"
+APP_VERSION = "0.2.2"
 
 _SETTINGS_LOCK = threading.RLock()
 

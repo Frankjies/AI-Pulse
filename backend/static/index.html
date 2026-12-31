@@ -500,6 +500,7 @@
       align-items: center;
       gap: 12px;
       min-width: 0;
+      flex-shrink: 0;
     }
 
     .mobile-menu-btn {
@@ -560,12 +561,14 @@
     }
 
     .topbar-center {
-      flex: 1;
+      flex: 1 1 180px;
+      min-width: 0;
       max-width: 460px;
     }
 
     .cmd-trigger {
       width: 100%;
+      min-width: 0;
       height: 36px;
       padding: 0 10px 0 12px;
       border-radius: 10px;
@@ -577,6 +580,7 @@
       color: var(--ink-3);
       font-size: 13px;
       cursor: pointer;
+      overflow: hidden;
       transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
     }
 
@@ -591,17 +595,28 @@
       flex-shrink: 0;
     }
 
+    #cmdTriggerPlaceholder {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: left;
+    }
+
     .cmd-trigger-keys {
       margin-left: auto;
       display: inline-flex;
       align-items: center;
       gap: 4px;
+      flex-shrink: 0;
     }
 
     .topbar-actions {
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-shrink: 0;
     }
 
     .btn-ghost, .btn-primary, .btn-icon {
@@ -3683,6 +3698,84 @@
       animation: pulseDot 2.4s infinite;
     }
 
+    /* Settings: App Version & In-App Update Card */
+    .app-update-card {
+      margin-top: 16px;
+      padding: 15px 18px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .app-update-left {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .app-update-title-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+
+    .app-update-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .app-update-ver-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 8px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-2);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+    }
+
+    .app-update-status {
+      font-size: 12px;
+      color: var(--ink-3);
+      transition: color 0.18s ease;
+    }
+
+    .app-update-status.is-latest {
+      color: var(--accent-breakout);
+    }
+
+    .app-update-status.is-available {
+      color: var(--accent-hybrid);
+      font-weight: 500;
+    }
+
+    .app-update-status.is-offline {
+      color: var(--accent-creative);
+    }
+
+    .app-update-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .app-update-dl-link {
+      height: 34px;
+      padding: 0 13px;
+      font-size: 12px;
+    }
+
     .retranslate-btn {
       display: inline-flex;
       align-items: center;
@@ -4256,6 +4349,185 @@
     }
 
     /* =========================================================================
+       FIRST-TIME SPOTLIGHT GUIDED TOUR OVERLAY
+    ========================================================================= */
+    .topbar-pref-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tour-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 950;
+      background: transparent;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+
+    .tour-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .tour-spotlight {
+      position: fixed;
+      z-index: 955;
+      pointer-events: none;
+      border-radius: 12px;
+      opacity: 0;
+      box-shadow:
+        0 0 0 2px rgba(var(--accent-hybrid-rgb), 0.92),
+        0 0 28px rgba(var(--accent-creative-rgb), 0.34),
+        0 0 0 9999px rgba(6, 8, 12, 0.72);
+      transition:
+        top 0.3s var(--ease-out),
+        left 0.3s var(--ease-out),
+        width 0.3s var(--ease-out),
+        height 0.3s var(--ease-out),
+        opacity 0.22s ease;
+    }
+
+    html[data-theme="light"] .tour-spotlight {
+      box-shadow:
+        0 0 0 2px rgba(var(--accent-hybrid-rgb), 0.95),
+        0 0 22px rgba(var(--accent-creative-rgb), 0.22),
+        0 0 0 9999px rgba(26, 25, 23, 0.48);
+    }
+
+    .tour-spotlight.open {
+      opacity: 1;
+    }
+
+    .tour-popover {
+      position: fixed;
+      z-index: 960;
+      width: 340px;
+      max-width: calc(100vw - 24px);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      box-shadow: var(--shadow-modal);
+      color: var(--ink);
+      padding: 18px 18px 15px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(6px) scale(0.985);
+      transition:
+        top 0.28s var(--ease-out),
+        left 0.28s var(--ease-out),
+        opacity 0.22s ease,
+        transform 0.24s var(--ease-out);
+    }
+
+    .tour-popover.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+
+    .tour-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .tour-step-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 99px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      color: var(--accent-hybrid);
+      background: rgba(var(--accent-hybrid-rgb), 0.14);
+      border: 1px solid rgba(var(--accent-hybrid-rgb), 0.36);
+    }
+
+    .tour-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .tour-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 99px;
+      background: var(--border-strong);
+      transition: width 0.22s var(--ease-out), background-color 0.22s ease;
+    }
+
+    .tour-dot.done {
+      background: rgba(var(--accent-hybrid-rgb), 0.58);
+    }
+
+    .tour-dot.active {
+      width: 16px;
+      background: var(--accent-creative);
+    }
+
+    .tour-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.35;
+      margin-bottom: 7px;
+    }
+
+    .tour-desc {
+      font-size: 13px;
+      color: var(--ink-2);
+      line-height: 1.62;
+      margin-bottom: 15px;
+    }
+
+    .tour-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .tour-skip-btn {
+      background: transparent;
+      border: none;
+      color: var(--ink-3);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 5px 8px;
+      border-radius: 7px;
+      transition: color 0.16s ease, background-color 0.16s ease;
+    }
+
+    .tour-skip-btn:hover {
+      color: var(--ink);
+      background: var(--surface-hover);
+    }
+
+    .tour-nav-btns {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .tour-nav-btns .btn-ghost,
+    .tour-nav-btns .btn-primary {
+      height: 31px;
+      font-size: 12px;
+      padding: 0 12px;
+    }
+
+    /* =========================================================================
        ACCESSIBILITY: HONOR PREFERS-REDUCED-MOTION
     ========================================================================= */
     @media (prefers-reduced-motion: reduce) {
@@ -4276,7 +4548,28 @@
     /* =========================================================================
        RESPONSIVE REFINEMENT (NARROW DESKTOP & TABLET)
     ========================================================================= */
+    @media (max-width: 1360px) {
+      .topbar {
+        padding: 0 18px;
+        gap: 12px;
+      }
+      #editionReadTime,
+      .edition-pill .dot-sep:last-of-type {
+        display: none;
+      }
+    }
+
+    @media (max-width: 1280px) {
+      .cmd-trigger-keys {
+        display: none;
+      }
+    }
+
     @media (max-width: 1180px) {
+      #editionIssueLabel,
+      .edition-pill .dot-sep {
+        display: none;
+      }
       .bento-grid {
         grid-template-columns: 1fr;
       }
@@ -4541,14 +4834,16 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
             <span id="topSyncBtnLabel">立即抓取</span>
           </button>
-          <button class="lang-toggle-btn" id="btnLangToggle" title="切换界面语言 (中文 / English)" data-i18n-title="topbar.langTitle" aria-label="切换界面语言" data-i18n-aria="topbar.langAria">
-            <span class="lang-opt active" data-lang-opt="zh">中</span>
-            <span class="lang-sep">/</span>
-            <span class="lang-opt" data-lang-opt="en">EN</span>
-          </button>
-          <button class="btn-icon" id="themeToggleBtn" title="切换暗夜墨黑 / 暖纸印刷主题 (T)" data-i18n-title="topbar.themeTitle">
-            <svg id="themeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></svg>
-          </button>
+          <div class="topbar-pref-group" id="topbarPrefGroup">
+            <button class="lang-toggle-btn" id="btnLangToggle" title="切换界面语言 (中文 / English)" data-i18n-title="topbar.langTitle" aria-label="切换界面语言" data-i18n-aria="topbar.langAria">
+              <span class="lang-opt active" data-lang-opt="zh">中</span>
+              <span class="lang-sep">/</span>
+              <span class="lang-opt" data-lang-opt="en">EN</span>
+            </button>
+            <button class="btn-icon" id="themeToggleBtn" title="切换暗夜墨黑 / 暖纸印刷主题 (T)" data-i18n-title="topbar.themeTitle">
+              <svg id="themeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></svg>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -5302,6 +5597,28 @@
             </div>
           </div>
 
+          <!-- App Version & In-App Update Check Card -->
+          <div class="app-update-card" id="appUpdateCard">
+            <div class="app-update-left">
+              <div class="app-update-title-row">
+                <span class="app-update-title" data-i18n="update.cardTitle">版本与更新</span>
+                <span class="app-update-ver-pill tabular" id="settingsCurrentVersion">v0.2.2</span>
+              </div>
+              <div class="app-update-status" id="settingsUpdateStatus" data-i18n="update.statusIdle">点击右侧按钮检查 GitHub 最新版本</div>
+            </div>
+            <div class="app-update-actions">
+              <a class="btn-primary app-update-dl-link" id="settingsUpdateDownloadLink" href="#" target="_blank" rel="noopener noreferrer" style="display: none;"></a>
+              <button type="button" class="btn-ghost" id="btnReplayTour">
+                <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+                <span data-i18n="settings.replayTourBtn">重看新手教程</span>
+              </button>
+              <button type="button" class="btn-ghost" id="btnCheckUpdates">
+                <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                <span id="btnCheckUpdatesLabel" data-i18n="update.checkBtn">检查更新</span>
+              </button>
+            </div>
+          </div>
+
           <!-- Custom Source Manager Panel (RSS Feeds, GitHub Watchlist, Focus Topics) -->
           <div class="custom-sources-card" id="customSourcesCard">
             <div class="cs-header">
@@ -5461,6 +5778,27 @@
   <!-- Toast Notification Container -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
+  <!-- =========================================================================
+       FIRST-TIME SPOTLIGHT GUIDED TOUR OVERLAY
+  ========================================================================= -->
+  <div class="tour-backdrop" id="tourBackdrop" aria-hidden="true"></div>
+  <div class="tour-spotlight" id="tourSpotlight" aria-hidden="true"></div>
+  <div class="tour-popover" id="tourPopover" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourDesc" aria-hidden="true">
+    <div class="tour-head">
+      <span class="tour-step-pill" id="tourStepPill">1 / 7</span>
+      <div class="tour-dots" id="tourDots" aria-hidden="true"></div>
+    </div>
+    <h3 class="tour-title" id="tourTitle"></h3>
+    <p class="tour-desc" id="tourDesc"></p>
+    <div class="tour-footer">
+      <button type="button" class="tour-skip-btn" id="tourSkipBtn"></button>
+      <div class="tour-nav-btns">
+        <button type="button" class="btn-ghost" id="tourPrevBtn"></button>
+        <button type="button" class="btn-primary" id="tourNextBtn"></button>
+      </div>
+    </div>
+  </div>
+
   <script>
     (function () {
       'use strict';
@@ -5471,6 +5809,9 @@
       const THEME_STORAGE_KEY = 'ai_pulse_theme_v1';
       const LANG_STORAGE_KEY = 'ai_pulse_lang_v1';
       const DISMISS_KEY_BANNER = 'ai_pulse_dismiss_gemini_hint';
+      const UPDATE_NOTIFIED_VER_KEY = 'ai_pulse_notified_ver';
+      const UPDATE_RECHECK_INTERVAL_MS = 30 * 60 * 1000;
+      const TOUR_STORAGE_KEY = 'ai_pulse_tour_done_v1';
 
       /* =======================================================================
          BILINGUAL I18N ENGINE (zh / en)
@@ -6016,6 +6357,17 @@
 
           'sidebar.updateBadge': '新版本 v{ver} ↗',
 
+          'update.cardTitle': '版本与更新',
+          'update.checkBtn': '检查更新',
+          'update.checkingBtn': '检查中…',
+          'update.statusIdle': '点击右侧按钮检查 GitHub 最新版本',
+          'update.statusChecking': '正在连接 GitHub 检查最新版本…',
+          'update.statusLatest': '当前已是最新版本 (v{ver})',
+          'update.statusAvailable': '发现新版本 v{ver}',
+          'update.statusOffline': '无法连接 GitHub（请检查网络或代理设置）',
+          'update.downloadBtn': '前往下载 ↗',
+          'toast.updateAvailable': '发现新版本 v{ver}！点击左下角徽标或设置页前往下载',
+
           'retranslate.btn': '重译今日 (~5s)',
           'retranslate.runningBtn': '正在重译…',
           'retranslate.title': '约 5 秒原地重译今日已精选卡片，无需重新抓取',
@@ -6074,7 +6426,30 @@
           'toast.customSourcesSaveFail': '保存自定义信源失败：{err}',
           'toast.customSourcesNeedRss': '请同时填写 RSS 名称与链接地址',
           'toast.customSourcesNeedRepo': '请输入 owner/repo 格式的 GitHub 仓库',
-          'toast.customSourcesDup': '该条目已存在于列表中'
+          'toast.customSourcesDup': '该条目已存在于列表中',
+
+          'settings.replayTourBtn': '重看新手教程',
+          'tour.stepCounter': '{cur} / {total}',
+          'tour.skipBtn': '跳过',
+          'tour.prevBtn': '上一步',
+          'tour.nextBtn': '下一步',
+          'tour.finishBtn': '开始探索',
+          'tour.step1Title': '一键抓取今日 AI 信号',
+          'tour.step1Desc': '并发拉取 GitHub、arXiv、Hugging Face 与前沿实验室博客的高信噪比项目与论文，由你的 LLM 精编摘要（也支持零 Key 本地规则摘要）。',
+          'tour.step2Title': '晨读牌组模式',
+          'tour.step2Desc': '进入无干扰单卡聚焦视图，支持 ←/→ 切换、S 收藏、X 跳过、O 打开原链，5 分钟高效完成每日晨间分拣。',
+          'tour.step3Title': '每周 AI 简报',
+          'tour.step3Desc': '每周一自动汇总近 7 天宏观趋势变化与 Top 10 里程碑事件，支持一键导出 Obsidian Markdown 周报。',
+          'tour.step4Title': '我的灵感库 & 单卡深挖',
+          'tour.step4Desc': '集中沉淀收藏与个人笔记；在任意卡片抽屉内可一键运行单卡深度拆解（架构原理 + 快速上手命令），并随时导出至 Obsidian。',
+          'tour.step5Title': '双主题与双语切换',
+          'tour.step5Desc': '一键切换暗夜墨黑 / 暖纸印刷主题（同步 Windows 标题栏），并支持中 / EN 界面切换与约 5 秒原地重译今日卡片。',
+          'tour.step6Title': '全局命令面板 (Ctrl+K)',
+          'tour.step6Desc': '随时按 Ctrl+K 或点击搜索栏，秒速检索全部精选标题、标签、笔记与快捷命令。',
+          'tour.step7Title': '信源监控台 & API 设置',
+          'tour.step7Desc': '点这里进入设置页：可配置免费的 Google Gemini / DeepSeek / OpenAI / 本地 Ollama API Key（本地 Windows DPAPI 加密），也能自由增删 RSS 与 GitHub 关注列表。下一步带你直接看重看教程的位置。',
+          'tour.step8Title': '随时在这里重看新手教程',
+          'tour.step8Desc': '这就是重看教程的入口！以后想再看一遍，进入左侧「信源监控台 & 设置」页，在「版本与更新」卡片里点击这个「重看新手教程」按钮即可（旁边还能一键检查新版本）。'
         },
         en: {
           'page.title': 'AI Pulse — Daily AI Signal Radar',
@@ -6616,6 +6991,17 @@
 
           'sidebar.updateBadge': 'Update v{ver} ↗',
 
+          'update.cardTitle': 'Version & Updates',
+          'update.checkBtn': 'Check for Updates',
+          'update.checkingBtn': 'Checking…',
+          'update.statusIdle': 'Click to check GitHub Releases for updates',
+          'update.statusChecking': 'Checking GitHub Releases…',
+          'update.statusLatest': 'You\'re up to date (v{ver})',
+          'update.statusAvailable': 'New version v{ver} available',
+          'update.statusOffline': 'Could not reach GitHub (check network or proxy)',
+          'update.downloadBtn': 'Download v{ver} ↗',
+          'toast.updateAvailable': 'New version v{ver} available! Click the sidebar badge or Settings to download',
+
           'retranslate.btn': 'Re-translate (~5s)',
           'retranslate.runningBtn': 'Translating…',
           'retranslate.title': 'Re-translate today\'s curated cards in ~5s without re-scraping',
@@ -6674,7 +7060,30 @@
           'toast.customSourcesSaveFail': 'Failed to save custom sources: {err}',
           'toast.customSourcesNeedRss': 'Please enter both RSS feed name and URL',
           'toast.customSourcesNeedRepo': 'Please enter a GitHub repo in owner/repo format',
-          'toast.customSourcesDup': 'This entry is already in the list'
+          'toast.customSourcesDup': 'This entry is already in the list',
+
+          'settings.replayTourBtn': 'Replay Guided Tour',
+          'tour.stepCounter': '{cur} / {total}',
+          'tour.skipBtn': 'Skip',
+          'tour.prevBtn': 'Back',
+          'tour.nextBtn': 'Next',
+          'tour.finishBtn': 'Get Started',
+          'tour.step1Title': 'Fetch Live AI Signals',
+          'tour.step1Desc': 'Pulls fresh high-signal papers, repos & demos from GitHub, arXiv, Hugging Face & frontier blogs, curated by your LLM (or zero-key local fallback).',
+          'tour.step2Title': 'Morning Triage Deck',
+          'tour.step2Desc': 'Distraction-free single-card spotlight mode with keyboard shortcuts (←/→, S to save, X to skip, O to open) for rapid morning triage.',
+          'tour.step3Title': 'Weekly AI Briefing',
+          'tour.step3Desc': 'Automated Monday macro trend review & Top 10 milestones across the past 7 days, with 1-click Obsidian Markdown export.',
+          'tour.step4Title': 'Idea Vault & Deep Dive',
+          'tour.step4Desc': 'Bookmark ideas, write notes, run on-demand single-card Deep Dive breakdowns (architecture + quick-start commands) in any card drawer, and export to Obsidian.',
+          'tour.step5Title': 'Theme & Language Switcher',
+          'tour.step5Desc': 'Instant Obsidian Ink / Warm Ivory Print switch (synced with the Windows titlebar) and 1-click ZH / EN UI + 5-second digest re-translation.',
+          'tour.step6Title': 'Command Palette (Ctrl+K)',
+          'tour.step6Desc': 'Fast search across all curated titles, tags, notes & quick commands anytime via Ctrl+K or clicking here.',
+          'tour.step7Title': 'Sources & API Settings',
+          'tour.step7Desc': 'Configure your free Google Gemini / DeepSeek / OpenAI / local Ollama API key (encrypted locally via Windows DPAPI) and customize RSS & GitHub watchlists. Next, we will jump inside to show you where to replay this tour.',
+          'tour.step8Title': 'Replay This Tour Anytime Here',
+          'tour.step8Desc': 'This is where to revisit the tutorial! Anytime you want to view it again, open "Sources & Settings" on the left and click this "Replay Guided Tour" button inside the Version & Updates card (you can also check for updates right beside it).'
         }
       };
 
@@ -6753,6 +7162,8 @@
         cmdOpen: false,
         cmdSelectedIdx: 0,
         shortcutModalOpen: false,
+        tourOpen: false,
+        tourStepIdx: 0,
         deckCursor: 0,
         settingsDirty: false,
         noteSaveTimers: new Map(),
@@ -6773,6 +7184,8 @@
         customSourcesDirty: false,
         isSavingCustomSources: false,
         updateInfo: null,
+        isCheckingUpdates: false,
+        updateCheckTimer: null,
 
         // Local working copy of editable settings
         draftSettings: {
@@ -6957,8 +7370,13 @@
           if (state.syncStatus) renderSyncState(state.syncStatus);
           refreshSettingsTranslations();
           renderUpdateBadge();
+          renderSettingsUpdateCard();
           if (state.cmdOpen) {
             renderCmdList(document.getElementById('cmdInput').value);
+          }
+          if (state.tourOpen) {
+            renderTourStep();
+            requestAnimationFrame(positionTourElements);
           }
           if (state.activeDrawerId) {
             const bodyEl = document.getElementById('drawerBody');
@@ -9970,7 +10388,7 @@
       }
 
       /* =======================================================================
-         FEATURE #8: SUBTLE IN-APP UPDATE BADGE (GET /api/system/update-check)
+         FEATURE #8: IN-APP UPDATE BADGE, STARTUP TOAST, RECHECK & SETTINGS CARD
       ======================================================================= */
       function renderUpdateBadge() {
         const linkEl = document.getElementById('updateBadgeLink');
@@ -9989,13 +10407,126 @@
         }
       }
 
-      async function checkForAppUpdates() {
+      function renderSettingsUpdateCard() {
+        const verEl = document.getElementById('settingsCurrentVersion');
+        const statusEl = document.getElementById('settingsUpdateStatus');
+        const btnEl = document.getElementById('btnCheckUpdates');
+        const btnLbl = document.getElementById('btnCheckUpdatesLabel');
+        const dlLink = document.getElementById('settingsUpdateDownloadLink');
+        if (!verEl || !statusEl || !btnEl || !btnLbl || !dlLink) return;
+
+        const rawCur = (state.updateInfo && state.updateInfo.current_version)
+          || (state.systemStatus && state.systemStatus.app_version)
+          || '0.2.2';
+        const curVer = String(rawCur).replace(/^v/i, '');
+        verEl.textContent = `v${curVer}`;
+
+        btnEl.disabled = Boolean(state.isCheckingUpdates);
+        btnEl.classList.toggle('is-spinning', Boolean(state.isCheckingUpdates));
+        btnLbl.textContent = state.isCheckingUpdates ? t('update.checkingBtn') : t('update.checkBtn');
+
+        statusEl.classList.remove('is-latest', 'is-available', 'is-offline');
+
+        if (state.isCheckingUpdates) {
+          statusEl.textContent = t('update.statusChecking');
+          dlLink.style.display = 'none';
+          return;
+        }
+
+        const info = state.updateInfo;
+        if (!info) {
+          statusEl.textContent = t('update.statusIdle');
+          dlLink.style.display = 'none';
+          return;
+        }
+
+        if (info.offline) {
+          statusEl.classList.add('is-offline');
+          statusEl.textContent = t('update.statusOffline');
+          dlLink.style.display = 'none';
+          return;
+        }
+
+        const safeUrl = safeExternalUrl(info.release_url);
+        if (info.has_update === true && info.latest_version && safeUrl) {
+          statusEl.classList.add('is-available');
+          statusEl.textContent = t('update.statusAvailable', { ver: info.latest_version });
+          dlLink.href = safeUrl;
+          dlLink.title = info.release_name || `v${info.latest_version}`;
+          dlLink.textContent = t('update.downloadBtn', { ver: info.latest_version });
+          dlLink.style.display = 'inline-flex';
+          return;
+        }
+
+        statusEl.classList.add('is-latest');
+        statusEl.textContent = t('update.statusLatest', { ver: curVer });
+        dlLink.style.display = 'none';
+      }
+
+      async function checkForAppUpdates(force = false) {
+        if (state.isCheckingUpdates) return;
+        const isManual = force === true;
+        state.isCheckingUpdates = true;
+        if (isManual) {
+          renderSettingsUpdateCard();
+        }
         try {
-          const data = await apiFetch('/api/system/update-check');
+          const url = isManual ? '/api/system/update-check?force=true' : '/api/system/update-check';
+          const data = await apiFetch(url);
           state.updateInfo = data;
           renderUpdateBadge();
+
+          const safeUrl = data ? safeExternalUrl(data.release_url) : '';
+          let toastedAvailable = false;
+          if (data && data.has_update === true && data.latest_version && safeUrl) {
+            let prevNotified = '';
+            try {
+              prevNotified = sessionStorage.getItem(UPDATE_NOTIFIED_VER_KEY) || '';
+            } catch (e) {
+              // ignore storage errors
+            }
+            if (prevNotified !== String(data.latest_version)) {
+              try {
+                sessionStorage.setItem(UPDATE_NOTIFIED_VER_KEY, String(data.latest_version));
+              } catch (e) {
+                // ignore storage errors
+              }
+              showToast(t('toast.updateAvailable', { ver: data.latest_version }), false, 5200);
+              toastedAvailable = true;
+            }
+          }
+
+          if (isManual) {
+            if (data && data.offline) {
+              showToast(t('update.statusOffline'), true, 4000);
+            } else if (data && data.has_update === true && data.latest_version && safeUrl) {
+              if (!toastedAvailable) {
+                showToast(t('toast.updateAvailable', { ver: data.latest_version }), false, 4500);
+              }
+            } else {
+              const curVer = String(
+                (data && data.current_version)
+                || (state.systemStatus && state.systemStatus.app_version)
+                || '0.2.2'
+              ).replace(/^v/i, '');
+              showToast(t('update.statusLatest', { ver: curVer }));
+            }
+          }
         } catch (err) {
-          // Silent background check: never disturb offline users
+          if (isManual) {
+            state.updateInfo = {
+              current_version: (state.systemStatus && state.systemStatus.app_version) || '0.2.2',
+              latest_version: null,
+              has_update: false,
+              release_url: '',
+              offline: true
+            };
+            renderUpdateBadge();
+            showToast(t('update.statusOffline'), true, 4000);
+          }
+        } finally {
+          state.isCheckingUpdates = false;
+          renderSettingsUpdateCard();
         }
       }
 
@@ -10301,6 +10832,7 @@
         if (state.digest) {
           renderEditionChrome();
         }
+        renderSettingsUpdateCard();
       }
 
       function markSettingsDirty(dirty) {
@@ -10563,7 +11095,18 @@
 
         // Non-blocking background hydration for Weekly AI Briefing & Update Check
         loadWeekly('latest', { silent: true });
-        setTimeout(() => { checkForAppUpdates(); }, 450);
+        setTimeout(() => { checkForAppUpdates(false); }, 450);
+        if (state.updateCheckTimer) clearInterval(state.updateCheckTimer);
+        state.updateCheckTimer = setInterval(() => {
+          checkForAppUpdates(false);
+        }, UPDATE_RECHECK_INTERVAL_MS);
+
+        // First-time Spotlight Guided Tour (auto-launches ONCE for brand-new users)
+        setTimeout(() => {
+          if (!hasCompletedTour() && !state.tourOpen && !state.cmdOpen && !state.shortcutModalOpen && !state.activeDrawerId) {
+            startGuidedTour(0);
+          }
+        }, 650);
       }
 
       /* =======================================================================
@@ -10595,20 +11138,30 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
 
+      function syncNativeWindowTheme(theme) {
+        const resolved = theme === 'light' ? 'light' : 'dark';
+        apiFetch('/api/system/window-theme', {
+          method: 'POST',
+          body: { theme: resolved }
+        }).catch(() => {});
+      }
+
       function applyTheme(theme) {
-        state.theme = theme;
-        document.documentElement.setAttribute('data-theme', theme);
+        const resolvedTheme = theme === 'light' ? 'light' : 'dark';
+        state.theme = resolvedTheme;
+        document.documentElement.setAttribute('data-theme', resolvedTheme);
         const icon = document.getElementById('themeIcon');
-        if (theme === 'dark') {
+        if (resolvedTheme === 'dark') {
           icon.innerHTML = `<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>`;
         } else {
           icon.innerHTML = `<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>`;
         }
         try {
-          localStorage.setItem(THEME_STORAGE_KEY, theme);
+          localStorage.setItem(THEME_STORAGE_KEY, resolvedTheme);
         } catch (e) {
           // ignore
         }
+        syncNativeWindowTheme(resolvedTheme);
       }
 
       function toggleTheme() {
@@ -10870,6 +11423,248 @@
       }
 
       /* =======================================================================
+         FIRST-TIME SPOTLIGHT GUIDED TOUR
+      ======================================================================= */
+      const TOUR_STEPS = [
+        { selector: '#topSyncBtn', view: 'daily', titleKey: 'tour.step1Title', descKey: 'tour.step1Desc', prefer: 'bottom' },
+        { selector: '.nav-item[data-view="deck"]', view: 'daily', titleKey: 'tour.step2Title', descKey: 'tour.step2Desc', prefer: 'right' },
+        { selector: '.nav-item[data-view="weekly"]', view: 'daily', titleKey: 'tour.step3Title', descKey: 'tour.step3Desc', prefer: 'right' },
+        { selector: '.nav-item[data-view="vault"]', view: 'daily', titleKey: 'tour.step4Title', descKey: 'tour.step4Desc', prefer: 'right' },
+        { selector: '#topbarPrefGroup', view: 'daily', titleKey: 'tour.step5Title', descKey: 'tour.step5Desc', prefer: 'bottom' },
+        { selector: '#openCmdPaletteBtn', view: 'daily', titleKey: 'tour.step6Title', descKey: 'tour.step6Desc', prefer: 'bottom' },
+        { selector: '.nav-item[data-view="sources"]', view: 'daily', titleKey: 'tour.step7Title', descKey: 'tour.step7Desc', prefer: 'right' },
+        { selector: '#btnReplayTour', view: 'sources', titleKey: 'tour.step8Title', descKey: 'tour.step8Desc', prefer: 'top' }
+      ];
+
+      function hasCompletedTour() {
+        try {
+          return localStorage.getItem(TOUR_STORAGE_KEY) === '1';
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function markTourCompleted() {
+        try {
+          localStorage.setItem(TOUR_STORAGE_KEY, '1');
+        } catch (e) {
+          // ignore storage errors
+        }
+      }
+
+      function positionTourElements() {
+        if (!state.tourOpen) return;
+        const step = TOUR_STEPS[state.tourStepIdx];
+        const spotlight = document.getElementById('tourSpotlight');
+        const popover = document.getElementById('tourPopover');
+        const sidebar = document.getElementById('sidebar');
+        if (!step || !spotlight || !popover) return;
+
+        const target = document.querySelector(step.selector);
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const margin = 14;
+        const gap = 14;
+
+        if (sidebar && vw <= 920) {
+          const inSidebar = Boolean(target && sidebar.contains(target));
+          sidebar.classList.toggle('mobile-open', inSidebar);
+        }
+
+        if (!target) {
+          spotlight.style.width = '0px';
+          spotlight.style.height = '0px';
+          spotlight.style.left = `${vw / 2}px`;
+          spotlight.style.top = `${vh / 2}px`;
+          const popW = popover.offsetWidth || 340;
+          const popH = popover.offsetHeight || 200;
+          popover.style.left = `${Math.max(margin, (vw - popW) / 2)}px`;
+          popover.style.top = `${Math.max(margin, (vh - popH) / 2)}px`;
+          return;
+        }
+
+        target.scrollIntoView({ block: step.view === 'sources' ? 'center' : 'nearest', inline: 'nearest' });
+        const rect = target.getBoundingClientRect();
+        const pad = 7;
+        const sLeft = Math.max(4, rect.left - pad);
+        const sTop = Math.max(4, rect.top - pad);
+        const sWidth = Math.min(vw - sLeft - 4, Math.max(24, rect.width + pad * 2));
+        const sHeight = Math.min(vh - sTop - 4, Math.max(24, rect.height + pad * 2));
+        const sRight = sLeft + sWidth;
+        const sBottom = sTop + sHeight;
+
+        spotlight.style.left = `${Math.round(sLeft)}px`;
+        spotlight.style.top = `${Math.round(sTop)}px`;
+        spotlight.style.width = `${Math.round(sWidth)}px`;
+        spotlight.style.height = `${Math.round(sHeight)}px`;
+
+        const popW = popover.offsetWidth || 340;
+        const popH = popover.offsetHeight || 210;
+        const order = step.prefer === 'right'
+          ? ['right', 'bottom', 'top', 'left']
+          : ['bottom', 'left', 'right', 'top'];
+
+        const clamp = (val, min, max) => Math.min(Math.max(val, min), Math.max(min, max));
+        let chosen = null;
+
+        for (const side of order) {
+          let left = margin;
+          let top = margin;
+          if (side === 'right') {
+            left = sRight + gap;
+            top = clamp(sTop + (sHeight - popH) / 2, margin, vh - popH - margin);
+            if (left + popW <= vw - margin) {
+              chosen = { left, top };
+              break;
+            }
+          } else if (side === 'left') {
+            left = sLeft - gap - popW;
+            top = clamp(sTop + (sHeight - popH) / 2, margin, vh - popH - margin);
+            if (left >= margin) {
+              chosen = { left, top };
+              break;
+            }
+          } else if (side === 'bottom') {
+            left = clamp(sLeft + (sWidth - popW) / 2, margin, vw - popW - margin);
+            top = sBottom + gap;
+            if (top + popH <= vh - margin) {
+              chosen = { left, top };
+              break;
+            }
+          } else if (side === 'top') {
+            left = clamp(sLeft + (sWidth - popW) / 2, margin, vw - popW - margin);
+            top = sTop - gap - popH;
+            if (top >= margin) {
+              chosen = { left, top };
+              break;
+            }
+          }
+        }
+
+        if (!chosen) {
+          chosen = {
+            left: clamp(sLeft + (sWidth - popW) / 2, margin, vw - popW - margin),
+            top: clamp(sBottom + gap, margin, vh - popH - margin)
+          };
+        }
+
+        popover.style.left = `${Math.round(chosen.left)}px`;
+        popover.style.top = `${Math.round(chosen.top)}px`;
+      }
+
+      function renderTourStep() {
+        const idx = state.tourStepIdx;
+        const step = TOUR_STEPS[idx];
+        if (!step) return;
+        const isLast = idx === TOUR_STEPS.length - 1;
+
+        if (step.view && state.activeView !== step.view) {
+          switchView(step.view);
+          if (step.view === 'sources') {
+            state.tourSwitchedToSources = true;
+          }
+        }
+
+        document.getElementById('tourStepPill').textContent = t('tour.stepCounter', {
+          cur: idx + 1,
+          total: TOUR_STEPS.length
+        });
+        document.getElementById('tourDots').innerHTML = TOUR_STEPS.map((_, i) => (
+          `<span class="tour-dot${i === idx ? ' active' : (i < idx ? ' done' : '')}"></span>`
+        )).join('');
+        document.getElementById('tourTitle').textContent = t(step.titleKey);
+        document.getElementById('tourDesc').textContent = t(step.descKey);
+        document.getElementById('tourSkipBtn').textContent = t('tour.skipBtn');
+
+        const prevBtn = document.getElementById('tourPrevBtn');
+        prevBtn.textContent = t('tour.prevBtn');
+        prevBtn.style.display = idx === 0 ? 'none' : '';
+
+        const nextBtn = document.getElementById('tourNextBtn');
+        nextBtn.textContent = isLast ? t('tour.finishBtn') : t('tour.nextBtn');
+        nextBtn.classList.toggle('btn-glow', isLast);
+
+        positionTourElements();
+        if (step.view === 'sources') {
+          requestAnimationFrame(() => {
+            positionTourElements();
+            setTimeout(positionTourElements, 160);
+          });
+        }
+      }
+
+      function startGuidedTour(stepIdx) {
+        closeCmdPalette();
+        closeShortcutModal();
+        if (state.activeDrawerId) closeDrawer();
+
+        state.tourOpen = true;
+        state.tourSwitchedToSources = false;
+        state.tourStepIdx = Math.max(0, Math.min(TOUR_STEPS.length - 1, Number(stepIdx) || 0));
+
+        const backdrop = document.getElementById('tourBackdrop');
+        const spotlight = document.getElementById('tourSpotlight');
+        const popover = document.getElementById('tourPopover');
+        backdrop.classList.add('open');
+        spotlight.classList.add('open');
+        popover.classList.add('open');
+        popover.setAttribute('aria-hidden', 'false');
+
+        renderTourStep();
+        requestAnimationFrame(() => {
+          positionTourElements();
+          if (window.innerWidth <= 920) {
+            setTimeout(positionTourElements, 220);
+          }
+        });
+      }
+
+      function closeGuidedTour(markDone) {
+        if (!state.tourOpen) return;
+        const shouldReturnDaily = Boolean(state.tourSwitchedToSources && state.activeView === 'sources');
+        state.tourOpen = false;
+        state.tourSwitchedToSources = false;
+        const backdrop = document.getElementById('tourBackdrop');
+        const spotlight = document.getElementById('tourSpotlight');
+        const popover = document.getElementById('tourPopover');
+        backdrop.classList.remove('open');
+        spotlight.classList.remove('open');
+        popover.classList.remove('open');
+        popover.setAttribute('aria-hidden', 'true');
+        const sidebar = document.getElementById('sidebar');
+        if (sidebar) sidebar.classList.remove('mobile-open');
+        if (markDone !== false) {
+          markTourCompleted();
+        }
+        if (shouldReturnDaily) {
+          switchView('daily');
+        }
+      }
+
+      function nextTourStep() {
+        if (!state.tourOpen) return;
+        if (state.tourStepIdx >= TOUR_STEPS.length - 1) {
+          closeGuidedTour(true);
+          return;
+        }
+        state.tourStepIdx += 1;
+        renderTourStep();
+        requestAnimationFrame(positionTourElements);
+      }
+
+      function prevTourStep() {
+        if (!state.tourOpen || state.tourStepIdx <= 0) return;
+        state.tourStepIdx -= 1;
+        renderTourStep();
+        requestAnimationFrame(positionTourElements);
+      }
+
+      function replayGuidedTourFromSettings() {
+        switchView('daily');
+        setTimeout(() => startGuidedTour(0), 120);
+      }
+
+      /* =======================================================================
          KEYBOARD SHORTCUTS (Ctrl+K, /, Esc, J, K, Enter, B, S, X, O, T, ?)
       ======================================================================= */
       function getVisibleCards() {
@@ -10900,9 +11695,31 @@
 
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
           e.preventDefault();
+          if (state.tourOpen) closeGuidedTour(true);
           if (state.cmdOpen) closeCmdPalette();
           else openCmdPalette();
           return;
+        }
+
+        if (state.tourOpen) {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            closeGuidedTour(true);
+            return;
+          }
+          if (!isTyping) {
+            if (e.key === 'ArrowRight' || e.key === 'Enter') {
+              e.preventDefault();
+              nextTourStep();
+              return;
+            }
+            if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              prevTourStep();
+              return;
+            }
+            return;
+          }
         }
 
         if (state.cmdOpen) {
@@ -11375,6 +12192,22 @@
         });
 
         document.getElementById('saveSettingsBtn').addEventListener('click', saveSettingsToBackend);
+        document.getElementById('btnReplayTour').addEventListener('click', replayGuidedTourFromSettings);
+        document.getElementById('btnCheckUpdates').addEventListener('click', () => {
+          checkForAppUpdates(true);
+        });
+
+        // Spotlight Guided Tour controls
+        document.getElementById('tourBackdrop').addEventListener('click', () => closeGuidedTour(true));
+        document.getElementById('tourSkipBtn').addEventListener('click', () => closeGuidedTour(true));
+        document.getElementById('tourPrevBtn').addEventListener('click', prevTourStep);
+        document.getElementById('tourNextBtn').addEventListener('click', nextTourStep);
+        window.addEventListener('resize', () => {
+          if (state.tourOpen) positionTourElements();
+        });
+        window.addEventListener('scroll', () => {
+          if (state.tourOpen) positionTourElements();
+        }, { passive: true });
         document.getElementById('reloadSettingsBtn').addEventListener('click', () => {
           if (state.settings) {
             populateSettingsForm(state.settings);

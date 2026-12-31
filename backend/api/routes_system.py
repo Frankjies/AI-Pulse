@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException, Query
 import httpx
 
-from backend.api.schemas import CustomSourcesUpdate, SettingsUpdate, SyncRequest
+from backend.api.schemas import CustomSourcesUpdate, SettingsUpdate, SyncRequest, WindowThemeUpdate
 from backend.config import (
     APP_VERSION,
     is_loopback_url,
@@ -24,6 +24,7 @@ from backend.config import (
     save_custom_sources,
     save_settings,
 )
+from backend.desktop.tray import apply_windows_titlebar_theme
 from backend.pipeline.runner import datetime_tag, run_daily_pipeline, sync_tracker
 from backend.pipeline.scorer_stage2 import _build_direct_async_client, is_direct_cn_llm_host
 from backend.storage.repository import Repository
@@ -35,6 +36,7 @@ _active_sync_task: asyncio.Task[Any] | None = None
 
 _UPDATE_RELEASES_API_URL = "https://api.github.com/repos/Frankjies/AI-Pulse/releases/latest"
 _UPDATE_RELEASES_PAGE_URL = "https://github.com/Frankjies/AI-Pulse/releases"
+_UPDATE_CHECK_TIMEOUT_SECONDS = 10.0
 _UPDATE_CACHE_TTL_SECONDS = 6 * 3600
 _UPDATE_CHECK_CACHE: dict[str, Any] = {
     "expires_at": 0.0,
@@ -129,6 +131,21 @@ async def update_custom_sources(body: CustomSourcesUpdate) -> dict[str, Any]:
     }
 
 
+@router.post("/system/window-theme")
+async def sync_window_theme(body: WindowThemeUpdate) -> dict[str, Any]:
+    """Sync the native Windows pywebview titlebar theme with the active frontend Dark/Light theme."""
+    applied = False
+    try:
+        applied = bool(apply_windows_titlebar_theme(body.theme, retries=1))
+    except Exception as exc:
+        logger.debug("Optional native window theme sync skipped: %s", redact_secrets(exc))
+    return {
+        "ok": True,
+        "theme": body.theme,
+        "applied": applied,
+    }
+
+
 @router.get("/system/update-check")
 async def check_for_updates(force: bool = Query(default=False)) -> dict[str, Any]:
     """Check GitHub Releases for a newer AI Pulse version with 6-hour in-memory caching."""
@@ -154,7 +171,7 @@ async def check_for_updates(force: bool = Query(default=False)) -> dict[str, Any
     try:
         async with build_async_client(
             settings,
-            timeout=4.0,
+            timeout=_UPDATE_CHECK_TIMEOUT_SECONDS,
             headers={
                 "Accept": "application/vnd.github+json",
                 "User-Agent": f"AI-Pulse/{APP_VERSION}",
